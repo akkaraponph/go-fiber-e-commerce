@@ -44,3 +44,18 @@ type CartRepository interface {
 	// returns it with its items, or api.ErrNoActiveCart.
 	CheckoutActive(ctx context.Context, userID uuid.UUID) (*domain.Cart, error)
 }
+
+type Editor interface {
+	Active(context.Context, uuid.UUID) (*domain.Cart, error)
+	SetQuantity(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int) (*domain.CartItem, error)
+	RemoveItem(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error
+}
+type EditableRepository interface {
+	CartRepository
+	FindActive(context.Context, uuid.UUID) (*domain.Cart, error)
+	SetQuantity(context.Context, uuid.UUID, uuid.UUID, int) (*domain.CartItem, error)
+	RemoveItem(context.Context, uuid.UUID, uuid.UUID) error
+}
+type Pricing interface {
+	Price(context.Context, uuid.UUID, uuid.UUID) (int64, error)
+}

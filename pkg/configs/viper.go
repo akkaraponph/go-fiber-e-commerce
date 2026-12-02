@@ -39,6 +39,7 @@ func findConfigFile() (string, error) {
 func NewViperConfig() error {
 	viper.AutomaticEnv()
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	viper.SetDefault("APP_PORT", "8080")
 	// Find the configuration file
 	configPath, err := findConfigFile()
 	if err != nil {

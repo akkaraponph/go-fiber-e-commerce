@@ -1,32 +1,29 @@
 package database
 
 import (
-	userDomain "github.com/refactorroom/go-fiber-e-commerce/internal/core/domain/core/user"
+	_ "embed"
+
+	accountsPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/adapters/persistence"
 	orderPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
 	cartPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
 	"gorm.io/gorm"
 )
 
+//go:embed schema.sql
+var schema string
+
 func RunMigrations(db *gorm.DB) error {
-	err := db.Transaction(func(tx *gorm.DB) error {
-		err := db.Exec("CREATE EXTENSION IF NOT EXISTS \"uuid-ossp\";").Error
-		if err != nil {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(83145031)`).Error; err != nil {
 			return err
 		}
-
-		err = tx.AutoMigrate(
-			&userDomain.User{},
-			&orderPersistence.OrderModel{},
-			&orderPersistence.OrderItemModel{},
-			&cartPersistence.CartModel{},
-			&cartPersistence.CartItemModel{},
-		)
-		if err != nil {
+		if err := tx.Exec(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`).Error; err != nil {
 			return err
 		}
-
-		return err
+		if err := tx.AutoMigrate(&accountsPersistence.UserModel{}, &orderPersistence.OrderModel{},
+			&orderPersistence.OrderItemModel{}, &cartPersistence.CartModel{}, &cartPersistence.CartItemModel{}); err != nil {
+			return err
+		}
+		return tx.Exec(schema).Error
 	})
-
-	return err
 }

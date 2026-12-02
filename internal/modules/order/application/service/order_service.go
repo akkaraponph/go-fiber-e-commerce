@@ -93,7 +93,7 @@ func (s *orderService) Checkout(ctx context.Context, actor uuid.UUID) (*domain.O
 		}
 		dl := make([]domain.Line, 0, len(lines))
 		for _, l := range lines {
-			dl = append(dl, domain.Line{ProductID: l.ProductID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor})
+			dl = append(dl, domain.Line{ProductID: l.ProductID, VariantID: l.VariantID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor})
 		}
 		o, err := domain.NewOrder(actor, dl)
 		if err != nil {

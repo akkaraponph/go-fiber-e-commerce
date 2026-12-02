@@ -3,25 +3,42 @@ package app
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/routers"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/catalog"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/reviews"
 	shoppingcart "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart"
-	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"gorm.io/gorm"
 )
 
-func AppContainer(app *fiber.App, db *gorm.DB) *fiber.App {
+// Register connects the module ports and mounts their Fiber adapters.
+func Register(app *fiber.App, db *gorm.DB, identity *accounts.Module) {
+	app.Get("/health", func(c fiber.Ctx) error {
+		sqlDB, err := db.DB()
+		if err == nil {
+			err = sqlDB.PingContext(c.Context())
+		}
+		if err != nil {
+			return web.Error(commerce.ErrUnavailable)
+		}
+		return c.JSON(fiber.Map{"status": "ok"})
+	})
 	v1 := app.Group("/v1")
-	route := routers.NewRoute(v1)
-	_ = route
+	identity.Register(v1)
+	products := catalog.Register(v1, db)
+	coupons := marketing.Register(v1, db)
+	carts := shoppingcart.RegisterStoreCart(v1, db, products)
+	purchases := order.RegisterStorefront(v1, db, carts, products, coupons)
+	reviews.Register(v1, db, purchases)
 
-	// Until real authentication exists, module routes answer 401 unless
-	// DEV_AUTH=true, which trusts the X-User-ID header (development only).
-	if configs.DEV_AUTH && configs.APP_ENV == "development" {
-		v1.Use(middleware.DevAuth())
-	}
-
-	carts := shoppingcart.Register(v1, db)
-	order.Register(v1, db, carts)
-	return app
+	audit := pgstore.Store{DB: db}
+	v1.Get("/admin/audit", middleware.RequireUser(), func(c fiber.Ctx) error {
+		limit, offset := web.Page(c)
+		rows, err := commerce.ListAudit(c.Context(), audit, web.Actor(c), limit, offset)
+		return web.Reply(c, 200, rows, err)
+	})
 }

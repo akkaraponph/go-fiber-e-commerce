@@ -12,10 +12,43 @@ import (
 
 var ErrInvalidInput = errors.New("invalid cart input")
 
-type cartService struct{ repo ports.CartRepository }
+type cartService struct {
+	repo    ports.CartRepository
+	pricing ports.Pricing
+}
 
 func NewCartService(repo ports.CartRepository) ports.CartService {
 	return &cartService{repo: repo}
+}
+
+func NewStoreCartService(repo ports.EditableRepository, pricing ports.Pricing) ports.CartService {
+	return &storeCart{cartService: &cartService{repo: repo, pricing: pricing}, editable: repo}
+}
+
+type storeCart struct {
+	*cartService
+	editable ports.EditableRepository
+}
+
+func (s *storeCart) Active(ctx context.Context, actor uuid.UUID) (*domain.Cart, error) {
+	return s.editable.FindActive(ctx, actor)
+}
+
+func (s *storeCart) SetQuantity(ctx context.Context, actor, cart, id uuid.UUID, quantity int) (*domain.CartItem, error) {
+	if quantity < 1 || quantity > 10_000 {
+		return nil, ErrInvalidInput
+	}
+	if _, err := s.owned(ctx, actor, cart); err != nil {
+		return nil, err
+	}
+	return s.editable.SetQuantity(ctx, cart, id, quantity)
+}
+
+func (s *storeCart) RemoveItem(ctx context.Context, actor, cart, id uuid.UUID) error {
+	if _, err := s.owned(ctx, actor, cart); err != nil {
+		return err
+	}
+	return s.editable.RemoveItem(ctx, cart, id)
 }
 
 func (s *cartService) Create(ctx context.Context, actor uuid.UUID) (*domain.Cart, error) {
@@ -46,11 +79,18 @@ func (s *cartService) GetByID(ctx context.Context, actor, id uuid.UUID) (*domain
 }
 
 func (s *cartService) AddItem(ctx context.Context, actor, cartID uuid.UUID, in ports.AddItemInput) (*domain.CartItem, error) {
-	if in.ProductID == uuid.Nil || in.Quantity <= 0 || in.UnitPriceMinor < 0 {
+	if in.ProductID == uuid.Nil || in.Quantity <= 0 || in.Quantity > 10_000 || (s.pricing == nil && in.UnitPriceMinor < 0) {
 		return nil, ErrInvalidInput
 	}
 	if _, err := s.owned(ctx, actor, cartID); err != nil {
 		return nil, err
+	}
+	if s.pricing != nil {
+		price, err := s.pricing.Price(ctx, in.ProductID, in.VariantID)
+		if err != nil {
+			return nil, err
+		}
+		in.UnitPriceMinor = price
 	}
 	item := &domain.CartItem{
 		CartID: cartID, ProductID: in.ProductID, VariantID: in.VariantID,

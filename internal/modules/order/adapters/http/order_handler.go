@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/service"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
@@ -24,6 +25,10 @@ func (h *OrderHandler) Register(r fiber.Router) {
 	g.Post("/checkout", h.checkout)
 	g.Get("/:id", h.get)
 	g.Post("/:id/cancel", h.cancel)
+	if storefront, ok := h.svc.(ports.Storefront); ok {
+		registerStorefront(g, storefront)
+		registerStaffOrders(r, storefront)
+	}
 }
 
 func actor(c fiber.Ctx) uuid.UUID {
@@ -52,6 +57,15 @@ func (h *OrderHandler) create(c fiber.Ctx) error {
 }
 
 func (h *OrderHandler) checkout(c fiber.Ctx) error {
+	if storefront, ok := h.svc.(ports.Storefront); ok && len(c.Body()) > 0 {
+		return web.Input(c, func(in ports.CheckoutOptions) error {
+			o, err := storefront.CheckoutWithDetails(c.Context(), actor(c), in)
+			if err != nil {
+				return mapErr(err)
+			}
+			return c.Status(201).JSON(o)
+		})
+	}
 	o, err := h.svc.Checkout(c.Context(), actor(c))
 	if err != nil {
 		return mapErr(err)
@@ -104,6 +118,6 @@ func mapErr(err error) error {
 	case errors.Is(err, ports.ErrEmptyCart), errors.Is(err, ports.ErrNoActiveCart):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
 	default:
-		return err
+		return web.Error(err)
 	}
 }

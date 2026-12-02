@@ -12,6 +12,7 @@ type OrderItem struct {
 	ID             uuid.UUID `json:"id"`
 	OrderID        uuid.UUID `json:"order_id"`
 	ProductID      uuid.UUID `json:"product_id"`
+	VariantID      uuid.UUID `json:"variant_id,omitzero"`
 	Quantity       int       `json:"quantity"`
 	UnitPriceMinor int64     `json:"unit_price_minor"`
 	TotalMinor     int64     `json:"total_minor"`

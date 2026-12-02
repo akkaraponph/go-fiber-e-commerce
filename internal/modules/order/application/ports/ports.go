@@ -41,7 +41,9 @@ type OrderService interface {
 
 // CreateOrderInput creates an order without a cart. TotalAmount is in minor units.
 type CreateOrderInput struct {
-	TotalAmount int64 `json:"total_amount"`
+	TotalAmount int64          `json:"total_amount"`
+	Items       []PurchaseLine `json:"items"`
+	CheckoutOptions
 }
 
 // OrderRepository is the outbound port. It must join a transaction carried by ctx.
@@ -59,6 +61,7 @@ type OrderRepository interface {
 // CartLine is one line of a checked-out cart. Money is in minor units.
 type CartLine struct {
 	ProductID      uuid.UUID
+	VariantID      uuid.UUID
 	Quantity       int
 	UnitPriceMinor int64
 }

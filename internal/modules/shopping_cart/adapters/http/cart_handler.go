@@ -7,6 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 )
@@ -18,6 +19,9 @@ func NewCartHandler(svc ports.CartService) *CartHandler { return &CartHandler{sv
 func (h *CartHandler) Register(r fiber.Router) {
 	g := r.Group("/carts", middleware.RequireUser())
 	g.Post("/", h.create)
+	if editor, ok := h.svc.(ports.Editor); ok {
+		registerEditor(g, editor)
+	}
 	g.Get("/:id", h.get)
 	g.Post("/:id/items", h.addItem)
 }
@@ -72,6 +76,6 @@ func mapErr(err error) error {
 	case errors.Is(err, ports.ErrNotActive):
 		return fiber.NewError(fiber.StatusConflict, err.Error())
 	default:
-		return err
+		return web.Error(err)
 	}
 }

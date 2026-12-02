@@ -4,6 +4,7 @@ package middleware
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 )
 
 const userIDKey = "user_id"
@@ -40,4 +41,18 @@ func DevAuth() fiber.Handler {
 		}
 		return c.Next()
 	}
+}
+
+// SetActor attaches the account and its current permissions to the request.
+func SetActor(c fiber.Ctx, actor commerce.Actor) {
+	SetUserID(c, actor.ID)
+	c.Locals("commerce_actor", actor)
+}
+
+func CurrentActor(c fiber.Ctx) commerce.Actor {
+	actor, ok := c.Locals("commerce_actor").(commerce.Actor)
+	if !ok {
+		actor.ID, _ = UserID(c)
+	}
+	return actor
 }

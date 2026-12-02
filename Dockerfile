@@ -1,32 +1,14 @@
-FROM golang:1.27.4-alpine3.24 AS builder
-# FROM golang:1.19.5-alpine3.16 AS builder
-RUN apk --no-cache add gcc g++ make git
-RUN apk --no-cache add tzdata
-
-# ARG CGO_ENABLED=0
-
-WORKDIR /go/src/app
-
+FROM golang:1.27.4 AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/store ./cmd
 
-RUN GOOS=linux go build -ldflags="-s -w" -o ./bin/web-app ./cmd/main.go
-
-# Start from a minimal Alpine image
-FROM alpine:3.13
-
-# # Install required dependencies
-RUN apk --no-cache add ca-certificates
-
-# # Set the working directory
-WORKDIR /usr/bin
-
-# RUN mkdir logging
-
-# Copy the built Golang application from the builder stage
-COPY --from=builder /go/src/app/bin /go/bin
-
-ENV TZ=Asia/Bangkok 
-
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /out/store /usr/local/bin/store
+USER 65532:65532
 EXPOSE 8080
-ENTRYPOINT /go/bin/web-app --port 8080
-
+ENTRYPOINT ["/usr/local/bin/store"]

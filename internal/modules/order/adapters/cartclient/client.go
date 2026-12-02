@@ -25,7 +25,7 @@ func (c *client) CheckoutActiveCart(ctx context.Context, owner uuid.UUID) ([]por
 	}
 	out := make([]ports.CartLine, 0, len(snap.Lines))
 	for _, l := range snap.Lines {
-		out = append(out, ports.CartLine{ProductID: l.ProductID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor})
+		out = append(out, ports.CartLine{ProductID: l.ProductID, VariantID: l.VariantID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor})
 	}
 	return out, nil
 }

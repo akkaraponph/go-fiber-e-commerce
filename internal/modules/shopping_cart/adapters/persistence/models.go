@@ -16,7 +16,7 @@ const (
 // CartModel is the GORM mapping of domain.Cart.
 type CartModel struct {
 	ID        uuid.UUID       `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()"`
-	UserID    uuid.UUID       `gorm:"not null"`
+	UserID    uuid.UUID       `gorm:"type:uuid;not null"`
 	Status    string          `gorm:"size:50;not null"`
 	CreatedAt time.Time       `gorm:"default:CURRENT_TIMESTAMP"`
 	UpdatedAt time.Time       `gorm:"default:CURRENT_TIMESTAMP"`
@@ -29,12 +29,12 @@ func (CartModel) TableName() string { return TNCart }
 // CartItemModel is the GORM mapping of domain.CartItem. VariantID is NULL when
 // the domain value is uuid.Nil.
 type CartItemModel struct {
-	ID             uuid.UUID `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()"`
-	CartID         uuid.UUID `gorm:"not null;index"`
-	ProductID      uuid.UUID `gorm:"not null"`
-	VariantID      *uuid.UUID
-	Quantity       int   `gorm:"not null"`
-	UnitPriceMinor int64 `gorm:"not null"`
+	ID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()"`
+	CartID         uuid.UUID  `gorm:"type:uuid;not null;index"`
+	ProductID      uuid.UUID  `gorm:"type:uuid;not null"`
+	VariantID      *uuid.UUID `gorm:"type:uuid"`
+	Quantity       int        `gorm:"not null"`
+	UnitPriceMinor int64      `gorm:"not null"`
 	DiscountMinor  int64
 	CreatedAt      time.Time      `gorm:"default:CURRENT_TIMESTAMP"`
 	UpdatedAt      time.Time      `gorm:"default:CURRENT_TIMESTAMP"`

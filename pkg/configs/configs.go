@@ -38,9 +38,9 @@ func init() {
 	if err != nil {
 		APP_DEBUG_MODE = false
 	}
-	VERSION = viper.GetString("1.0.1")
+	VERSION = "1.0.1"
 
-	APP_API_VERSION = "v2"
+	APP_API_VERSION = "v1"
 	SERVER_HTTP_PORT = viper.GetString("APP_PORT")
 
 	APP_NAME = viper.GetString("APP_NAME")

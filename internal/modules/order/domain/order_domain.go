@@ -43,15 +43,19 @@ func (s Status) CanTransition(next Status) bool {
 // Order is the order aggregate. Money is in minor currency units. It carries no
 // persistence concerns; the GORM mapping lives in adapters/persistence.
 type Order struct {
-	ID           uuid.UUID   `json:"id"`
-	TotalAmount  int64       `json:"total_amount"`
-	Status       Status      `json:"status"`
-	OrderDate    time.Time   `json:"order_date"`
-	DeliveryDate *time.Time  `json:"delivery_date"`
-	CreatedBy    uuid.UUID   `json:"created_by"`
-	Items        []OrderItem `json:"items"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	ID            uuid.UUID   `json:"id"`
+	TotalAmount   int64       `json:"total_amount"`
+	SubtotalMinor int64       `json:"subtotal_minor"`
+	DiscountMinor int64       `json:"discount_minor"`
+	ShippingMinor int64       `json:"shipping_minor"`
+	StockReserved bool        `json:"-"`
+	Status        Status      `json:"status"`
+	OrderDate     time.Time   `json:"order_date"`
+	DeliveryDate  *time.Time  `json:"delivery_date"`
+	CreatedBy     uuid.UUID   `json:"created_by"`
+	Items         []OrderItem `json:"items"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 // Transition moves the order to next, or returns ErrInvalidTransition.
@@ -66,6 +70,7 @@ func (o *Order) Transition(next Status) error {
 // Line is an input line for NewOrder.
 type Line struct {
 	ProductID      uuid.UUID
+	VariantID      uuid.UUID
 	Quantity       int
 	UnitPriceMinor int64
 }
@@ -92,8 +97,9 @@ func NewOrder(owner uuid.UUID, lines []Line) (*Order, error) {
 		}
 		o.TotalAmount += lineTotal
 		o.Items = append(o.Items, OrderItem{
-			ProductID: l.ProductID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor, TotalMinor: lineTotal,
+			ProductID: l.ProductID, VariantID: l.VariantID, Quantity: l.Quantity, UnitPriceMinor: l.UnitPriceMinor, TotalMinor: lineTotal,
 		})
 	}
+	o.SubtotalMinor = o.TotalAmount
 	return o, nil
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
@@ -26,7 +27,7 @@ func (r *orderRepository) conn(ctx context.Context) *gorm.DB {
 func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 	m := toModel(o)
 	if err := r.conn(ctx).Create(m).Error; err != nil {
-		return err
+		return pgstore.Error(err)
 	}
 	*o = *m.toDomain()
 	return nil
@@ -47,13 +48,16 @@ func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.O
 }
 
 func (r *orderRepository) List(ctx context.Context, owner uuid.UUID, limit, offset int) (ports.Page[domain.Order], error) {
-	q := r.conn(ctx).Model(&OrderModel{}).Where("created_by = ?", owner)
+	return list(r.conn(ctx).Where("created_by = ?", owner), limit, offset)
+}
+
+func list(q *gorm.DB, limit, offset int) (ports.Page[domain.Order], error) {
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	if err := q.Session(&gorm.Session{}).Model(&OrderModel{}).Count(&total).Error; err != nil {
 		return ports.Page[domain.Order]{}, err
 	}
 	var ms []OrderModel
-	err := r.conn(ctx).Preload("Items").Where("created_by = ?", owner).
+	err := q.Session(&gorm.Session{}).Preload("Items").
 		Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&ms).Error
 	if err != nil {
 		return ports.Page[domain.Order]{}, err

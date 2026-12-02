@@ -8,8 +8,8 @@ This repository is a reference e-commerce application using Go, Fiber v3, GORM a
 
 - `cmd/main.go` initializes configuration, the database and the HTTP server.
 - `internal/adapters/app/registration.go` composes the application and registers modules under `/v1`.
-- `internal/modules/order` and `internal/modules/shopping_cart` are bounded contexts within one application. Each has domain types, application ports and services, HTTP and persistence adapters, and a `module.go` composition root.
-- `internal/core/domain` contains shared domain types; `internal/adapters` contains shared infrastructure, including database setup and migrations. `pkg` contains shared configuration and helpers.
+- `internal/modules` contains the accounts, catalog, shopping cart, order, marketing, and reviews bounded contexts. Each has domain types, application ports and services, HTTP and persistence adapters, and a `module.go` composition root.
+- `internal/core/commerce` contains shared application contracts; `internal/adapters` contains shared infrastructure, including database setup and migrations. `pkg` contains shared configuration and helpers.
 - Keep business rules in domain/application code and infrastructure concerns in adapters. Follow the existing module's interfaces and wiring when adding behavior. Keep persistence models and HTTP details out of domain logic.
 
 ## Development and verification
@@ -18,8 +18,7 @@ This repository is a reference e-commerce application using Go, Fiber v3, GORM a
 - Run focused tests for affected packages, then `go test ./...` and `go build ./...` when appropriate. CI runs both across the root module; `make test` also enables coverage.
 - PostgreSQL integration tests require a disposable database via `TEST_DB_URL`; they skip when it is unset. These tests create an extension and migrate tables, so do not point them at valuable data.
 - `make run` starts the application and requires a PostgreSQL connection. Configuration is described in `env-sample` and `pkg/configs`. Do not commit credentials or copy secrets into documentation.
-- Database startup can run migrations and reset seed data depending on configuration. Inspect `internal/adapters/database` and the relevant flags before running against an existing database. Compose does not provision PostgreSQL.
-- The Makefile's generation targets may install dependencies or require external tools; run them only when the relevant generated code is part of the task. `Dockerfile.worker` refers to a missing worker entry point.
+- Database startup can run migrations and bootstrap an admin account. Compose provisions PostgreSQL and Mailpit. Keep migration and integration tests pointed at a disposable database.
 
 ## Changes
 

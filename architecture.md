@@ -1,120 +1,77 @@
 # Architecture
 
-## Overview
+The API is a modular monolith. Each capability owns a domain, its application use cases, and the adapters that translate between those use cases and external systems.
 
-This repository is a Go modular monolith built around Fiber v3 and Hexagonal Architecture (Ports and Adapters). It is one application and one Go module. Business capabilities are organized under `internal/modules/`; HTTP, database, and other external integrations are adapters around the application core.
+| Capability | Domain and application | Driving and driven adapters |
+| --- | --- | --- |
+| Accounts | Registration, authentication, sessions, permissions, profiles, verification, and account linking | Fiber, PostgreSQL, Argon2id, Google OAuth, and SMTP |
+| Catalog | Categories, product details, variants, images, quotes, and stock changes | Fiber and PostgreSQL |
+| Shopping cart | Cart ownership, editable lines, catalog pricing, and checkout snapshots | Fiber and GORM |
+| Orders | Order creation, transitions, checkout, billing, payments, and fulfillment | Fiber, GORM, cart adapter, and simulated payment gateway |
+| Marketing | Discount rules, validity windows, and applied-coupon records | Fiber and PostgreSQL |
+| Reviews | Verified-purchase checks, product and shipping reviews, and moderation | Fiber and PostgreSQL |
 
-Each module under `internal/modules/<name>` follows the same hexagonal layout:
-
-```text
-<name>/
-  module.go                 # Register(router, db): wires adapters -> service
-  domain/                   # entities (no Fiber/HTTP types)
-  application/
-    ports/                  # inbound service interface + outbound repository interface
-    service/                # use cases implementing the inbound port
-  adapters/
-    http/                   # Fiber driving adapter
-    persistence/            # GORM driven adapter
-```
-
-Routes (all under `/v1`, all require an identity):
-
-- Orders: `POST /orders`, `GET /orders`, `GET /orders/:id`, `POST /orders/:id/cancel`, `POST /orders/checkout`.
-- Carts: `POST /carts`, `GET /carts/:id`, `POST /carts/:id/items`.
-
-Conventions:
-
-- **Identity:** handlers take the caller from `middleware.UserID`, never from the request body; resources owned by someone else answer 404. Real authentication does not exist yet: with `APP_ENV=development` and `DEV_AUTH=true` the `X-User-ID` header is trusted; otherwise protected routes answer 401. Development mode must be isolated from untrusted clients.
-- **Money:** integer minor units (`*_minor`, `total_amount`).
-- **Order status:** `pending -> paid | cancelled`, `paid -> shipped -> delivered`; invalid moves answer 409 (`domain.Order.Transition`).
-- **Cross-module call:** checkout uses the cart module's public contract `shopping_cart/api` (`Checkout`), adapted by `order/adapters/cartclient`. Order never imports cart domain or adapters. Both modules' repositories join the transaction carried in `ctx` (`internal/adapters/transactors`), so cart completion and order creation commit or roll back together.
-- **Domain:** plain Go types; GORM models and mappers live in each module's `adapters/persistence`, and the migration list uses those models.
-- **Errors:** rendered as `{"error":{"code","message"}}` by `configs.ErrorHandler`.
-- **Tests:** repository and end-to-end tests run when `TEST_DB_URL` points at a disposable Postgres.
-
-## Runtime shape
+Business rules live under `internal/modules/<module>/application` and `domain`. The HTTP adapters depend on inbound ports or use cases, while persistence and integration adapters implement outbound ports. The domain and application packages import neither Fiber nor GORM. `cmd/main.go` initializes PostgreSQL, the account module and the Fiber server. `internal/adapters/app/registration.go` connects each module to the shared process and forwards its public contracts to modules that use them.
 
 ```mermaid
-flowchart LR
-    Client[HTTP client] --> Http[Fiber v3 HTTP server]
-    Http --> Routes[HTTP router and /v1 route group]
-    Routes --> App[Application registration]
-    App --> Order[Order module]
-    App --> Cart[Shopping cart module]
-    App --> Other[Other domain packages]
-    App --> DBAdapter[PostgreSQL adapter]
-    DBAdapter --> DB[(PostgreSQL)]
-    Config[Environment and .env configuration] --> Http
-    Config --> DBAdapter
+flowchart TD
+    Client[HTTP request] --> Handler[Fiber adapter]
+    Handler --> UseCase[Application use case]
+    UseCase --> Domain[Domain rules]
+    UseCase --> Port[Repository port]
+    Postgres[PostgreSQL adapter] --> Port
+    Postgres --> DB[(PostgreSQL)]
 ```
 
-The diagram shows intended module composition. In the current code, `AppContainer` creates the `/v1` route group but does not register module handlers. The order and shopping-cart modules are not yet connected to the running request path or database migration list.
+## Trace checkout
 
-## Repository boundaries
-
-| Path | Responsibility | Current contents |
-| --- | --- | --- |
-| `cmd/main.go` | Composition root and process startup | Builds Fiber, opens the database, registers the app, and starts the listener. |
-| `internal/adapters/app` | Application composition | Creates the `/v1` group and router wrapper; feature registration is currently a placeholder. |
-| `internal/adapters/http/routers` | HTTP routing adapter | Wraps a Fiber router; feature routes are not yet defined here. |
-| `internal/adapters/database` | PostgreSQL and GORM adapter | Opens a connection from `DB_URL`; optionally runs migrations and seeders. |
-| `internal/core/domain` | Shared domain types | Base model and domain packages that have not yet been moved into feature modules. |
-| `internal/modules/order` | Order bounded context | Order, item, inventory, billing, and shipping models; protobuf source definitions under `adapters/proto`. |
-| `internal/modules/shopping_cart` | Shopping-cart bounded context | Cart and cart-item models. |
-| `pkg/configs` | Runtime configuration and Fiber setup | Loads `.env`/environment values and constructs Fiber middleware. |
-| `pkg/helpers`, `pkg/utils`, `pkg/logs` | Shared supporting code | HTTP helpers, pagination, conversions, and logging utilities. |
-
-All code under `internal/` belongs to the root Go module. These modules are packages within one process, not independently deployed services or nested Go modules.
-
-## Module design
-
-Each business capability should keep its domain rules and use cases within its own `internal/modules/<capability>` boundary. Its adapters translate to and from external systems. The dependency direction should point inward:
-
-```text
-delivery adapter (HTTP, gRPC, jobs)
-                  ↓
-        module application/use cases
-                  ↓
-             module domain
-                  ↑
-       driven adapters (database, external APIs)
+```mermaid
+sequenceDiagram
+    participant Order as Order service
+    participant Cart as Cart port
+    participant Catalog as Catalog port
+    participant Coupon as Coupon port
+    participant Store as Order repository
+    participant Audit as Auditor port
+    Order->>Cart: Complete active cart and read lines
+    Order->>Catalog: Quote variants and reserve stock
+    opt Coupon code supplied
+        Order->>Coupon: Calculate active discount
+    end
+    Order->>Store: Save order
+    opt Coupon used
+        Order->>Coupon: Record actual discount
+    end
+    Order->>Store: Save billing and shipping details
+    Order->>Audit: Record audit
 ```
 
-Domain and application packages should not depend on Fiber, GORM, or transport-specific types. Define ports close to the use case that needs them; implement those ports in adapters and connect them in the composition root (`internal/adapters/app` or `cmd/main.go`). Keep cross-module calls behind narrow exported use cases or contracts rather than sharing another module's persistence details.
+The order service runs this sequence inside `WithinTransaction`. Repository calls use the PostgreSQL transaction carried in the service context. The cart adapter locks its active cart while it builds the snapshot. Order creation locks stock in a stable product order and updates inventory only when enough units are available. A failure rolls back cart completion, stock, order data, discount records, and the audit entry. Cancellation locks the order before changing its state and releases stock in that same transaction.
 
-## Startup and request flow
+HTTP handlers use the caller identity established by authentication middleware. Use cases check permissions for administrative writes. Order and cart reads are scoped to their owners, and reviews require a delivered purchase. PostgreSQL constraints also enforce relationships, uniqueness, and nonnegative inventory on new records.
 
-1. `cmd/main.go` reads configuration through `pkg/configs` and constructs the Fiber app.
-2. Fiber installs request logging and CORS middleware. The configured body limit is 200 MiB.
-3. The database adapter opens PostgreSQL using `DB_URL`. When enabled, migration and seeding flags control startup database work.
-4. `AppContainer` registers the `/v1` group and router. Feature routes should be composed here as module adapters are implemented.
-5. Fiber listens on the configured `APP_PORT`.
+## Boundaries to study
 
-At present, the `/v1` group has no feature endpoints. A request therefore does not yet reach the order or shopping-cart models through an implemented use case.
+- `shopping_cart/api` exposes a checkout snapshot. `order/adapters/cartclient` translates it into order inputs, including variants.
+- `catalog/api` exposes quotes and stock changes. `marketing/api` exposes coupon quote, apply, and cancel operations. Their persistence adapters participate in the order transaction.
+- `order/api` exposes purchase and delivery queries to the reviews module.
+- `internal/core/commerce` defines the shared transaction, actor, and audit contracts. `internal/adapters/pgstore` implements shared persistence mechanisms and writes audit events.
+- The demo payment adapter produces a deterministic reference and has no external side effects. A live payment integration would need its own idempotency and reconciliation flow. Mail delivery uses a local outbox and a bounded SMTP worker. SMTP delivery can be repeated if the worker sends a message and the following database commit fails.
 
-## Persistence and configuration
 
-- PostgreSQL is the active relational persistence target, accessed through GORM's PostgreSQL driver.
-- `DB_URL` supplies the database connection string. `DB_RUN_MIGRATION` and `DB_RUN_SEEDER` control optional startup initialization.
-- The current migration code creates the `uuid-ossp` extension and auto-migrates the user model only. Order and shopping-cart models are not included yet.
-- Configuration is loaded by Viper from a discovered `.env` file and environment variables. `env-sample` is the example configuration file.
-- `docker-compose.yaml` defines the application and Kafka/Zookeeper containers. The Go code currently has no demonstrated Kafka producer/consumer wiring in the application composition path.
+## Shared core admission and dependency rules
 
-## Build and deployment shape
+Put a concept in `internal/core` only when stable behavior or a contract has demonstrated consumers across modules. Keep module-specific business rules in that module. See the [boundary inventory](docs/2026-12-02-boundary-inventory.md) for current ownership and evidence.
 
-Build and deploy the root application as one artifact. The root `Dockerfile` builds `./cmd/main.go`; module packages are compiled into that same binary when imported by the composition root. There are no longer standalone order or shopping-cart service modules. Kafka and Zookeeper remain separate infrastructure containers in the Compose configuration.
+Core and module domain/application packages must not import Fiber, GORM, database drivers, `database/sql`, infrastructure adapters, or module composition roots. Core must not import modules. A module may use another module's public `api` package, not its domain, application, or persistence implementation. Standard library packages (except `database/sql`), UUID and shared core contracts remain available; other third-party imports need an explicit admission decision and checker update. `go test ./internal/architecture` checks direct imports of build-selected production files and includes an allowed and a forbidden fixture; it does not establish runtime or transitive dependency behavior.
 
-The repository currently declares Go `1.27.4` and Fiber `v3.7.0` in the root `go.mod`; see that file for the complete dependency set.
 
-## Current gaps and evolution
+## A shared use case: audit
 
-The modular-monolith layout is in place for order and shopping cart, but the modules are not complete vertical slices yet. A practical next sequence is:
+The [registration root](internal/adapters/app/registration.go) passes `pgstore.Store` to [`commerce.ListAudit`](internal/core/commerce/commerce.go), which checks the actor's `audit:read` permission before calling the `AuditReader` interface. The [PostgreSQL adapter](internal/adapters/pgstore/store.go) implements that interface. [Unit tests](internal/core/commerce/commerce_test.go) substitute a fake, verify both authorization failures avoid reads, forward context and pagination, and preserve reader errors. This is a small existing use case, not a general service framework.
 
-1. Add application/use-case packages and define the ports each capability needs.
-2. Implement persistence adapters within each module and connect them to the shared PostgreSQL connection.
-3. Register each module's HTTP routes and dependencies from the application composition root.
-4. Add module-owned migrations and tests, and decide how shared entities such as products and users are referenced across boundaries.
-5. Keep infrastructure such as Kafka optional until a concrete event flow is implemented and wired.
+## Checkout slice and extension guide
 
-Until these pieces are connected, treat the module directories as domain foundations and architecture examples, not as complete order or cart functionality.
+The [HTTP order handler](internal/modules/order/adapters/http/order_handler.go) invokes [`ports.Storefront.CheckoutWithDetails`](internal/modules/order/application/ports/storefront.go) for a request with a body; without a body it calls `Checkout`, which delegates to the same use case. The [Storefront service](internal/modules/order/application/service/storefront.go) invokes [`CartReader.CheckoutActiveCart`](internal/modules/order/application/ports/ports.go), adapted to the cart public API by [cartclient](internal/modules/order/adapters/cartclient/client.go). It uses the [catalog Pricing and Stock interfaces](internal/modules/catalog/api/api.go), [marketing Coupons](internal/modules/marketing/api/api.go), and the order repository to price, reserve, apply discounts and persist. The [order composition root](internal/modules/order/module.go) supplies the adapters, including the [transaction adapter](internal/adapters/transactors/transactor_repo.go). The service opens the transaction; participating database adapters join the context. Module `api` contracts are distinct from adapter persistence models. External payment and SMTP effects cannot be undone by database rollback.
+
+To extend an existing slice, first describe an actual business rule in its [domain](internal/modules/order/domain/order_domain.go) and test it. Add the use-case method to the inbound [ports](internal/modules/order/application/ports/storefront.go), and define any external dependency at the consuming application's outbound port. Implement orchestration in the service and infrastructure in an adapter; wire the adapter in the module composition root and expose it through a driving adapter only if needed. Add focused domain, service and adapter tests, then run the [dependency check](internal/architecture/boundary_test.go). This is a walkthrough, not a claim that a new feature exists.
