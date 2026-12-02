@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 
@@ -86,7 +86,7 @@ func NewPagErrorResponse(message string, err error) APIV2PaginationResponse {
 // details in the response.
 //
 // Parameters:
-// - c *fiber.Ctx: The Fiber context used to construct and send the HTTP response.
+// - c fiber.Ctx: The Fiber context used to construct and send the HTTP response.
 // - message string: A message to include in the response status message.
 // - data Pagination[[]T]: A Pagination object containing the paginated data and pagination info.
 //
@@ -106,7 +106,7 @@ func NewPagErrorResponse(message string, err error) APIV2PaginationResponse {
 //	if err != nil {
 //	    // Handle error
 //	}
-func NewPaginationResponse[T any](c *fiber.Ctx, message string, data Pagination[[]T]) error {
+func NewPaginationResponse[T any](c fiber.Ctx, message string, data Pagination[[]T]) error {
 	if data.Rows == nil || reflect.ValueOf(data.Rows).Len() == 0 {
 		return c.Status(200).JSON(APIV2PaginationResponse{
 			StatusCode:    configs.API_SUCCESS_CODE,
@@ -239,7 +239,7 @@ func (p *PaginationParams[FilterType]) GetSort() string {
 // intended to generate a full URL to represent the endpoint being accessed.
 //
 // Parameters:
-// - c: *fiber.Ctx - The Fiber context that provides access to the request details.
+// - c: fiber.Ctx - The Fiber context that provides access to the request details.
 //
 // Returns:
 // - string - The full API endpoint URL, including the scheme (https), host, and path.
@@ -249,12 +249,12 @@ func (p *PaginationParams[FilterType]) GetSort() string {
 //     the path and the query string.
 //  2. Removes the query string from the URL if it exists by locating the "?" character and
 //     slicing the URL up to that index.
-//  3. Constructs the full URL using the "https" scheme, the host from `c.Hostname()`, and
+//  3. Constructs the full URL using the "https" scheme, the host from `c.Host()`, and
 //     the path obtained in the previous step.
 //
 // Note: The function assumes that the scheme should always be "https". If the scheme might
 // vary or should be configurable, additional logic should be added.
-func GetAPIEndpoint(c *fiber.Ctx) string {
+func GetAPIEndpoint(c fiber.Ctx) string {
 	// Get the original URL from the request (excluding the query string)
 	originalURL := c.OriginalURL()
 
@@ -264,7 +264,7 @@ func GetAPIEndpoint(c *fiber.Ctx) string {
 	}
 
 	// Construct the desired URL with the current host and path
-	return fmt.Sprintf("https://%s%s", c.Hostname(), originalURL)
+	return fmt.Sprintf("https://%s%s", c.Host(), originalURL)
 }
 
 // Paginate retrieves a paginated set of records based on the provided pagination parameters.
@@ -524,7 +524,7 @@ func PaginateBatchProcessingSync[F any, T any](p PaginationParams[F], query *gor
 // and updates them based on the provided query parameters if they are valid.
 //
 // Parameters:
-// - c: *fiber.Ctx - The Fiber context containing the HTTP request with query parameters.
+// - c: fiber.Ctx - The Fiber context containing the HTTP request with query parameters.
 //
 // Returns:
 //   - PaginationParams[FilterType] - An instance of PaginationParams populated with values from
@@ -543,7 +543,7 @@ func PaginateBatchProcessingSync[F any, T any](p PaginationParams[F], query *gor
 //	c := fiber.New().Ctx()
 //	params := NewPaginationParams[MyFilterType](c)
 //	// params now contains pagination parameters extracted from the request query or default values.
-func NewPaginationParams[FilterType interface{}](c *fiber.Ctx) PaginationParams[FilterType] {
+func NewPaginationParams[FilterType interface{}](c fiber.Ctx) PaginationParams[FilterType] {
 	host := GetAPIEndpoint(c) // Assuming utils.GetAPIEndpoint is a function you have
 	defaultLimit := 10
 	defaultPage := 1

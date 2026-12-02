@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 // Define a custom type for the context key
 type contextKey string
 
 // Helper function to set the subject in the context
-func HelperSetSubject(ctx context.Context, c *fiber.Ctx) context.Context {
+func HelperSetSubject(ctx context.Context, c fiber.Ctx) context.Context {
 	const subKey contextKey = "sub"
 
 	// Extract 'sub' from the Fiber context

@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -277,7 +277,7 @@ func SplitString(input, delimiter string) []string {
 	return strings.Split(input, delimiter)
 }
 
-func GetLocalAsString(c *fiber.Ctx, key string) string {
+func GetLocalAsString(c fiber.Ctx, key string) string {
 	value, ok := c.Locals(key).(string)
 	if !ok {
 		return "" // or handle the error as needed
@@ -301,7 +301,7 @@ func ParseDateParam(dateStr string) time.Time {
 }
 
 // MapQueryParamsToMap maps query parameters to a map[string]interface{}
-func MapQueryParamsToMap(c *fiber.Ctx, filterStruct interface{}) map[string]interface{} {
+func MapQueryParamsToMap(c fiber.Ctx, filterStruct interface{}) map[string]interface{} {
 	// Get the reflect.Type of the struct
 	structType := reflect.TypeOf(filterStruct).Elem()
 
@@ -437,7 +437,7 @@ func convertPascalToSnakeCase(s string) string {
 	return string(result)
 }
 
-func ParseSubjectUUID(c *fiber.Ctx) (uuid.UUID, error) {
+func ParseSubjectUUID(c fiber.Ctx) (uuid.UUID, error) {
 	subject := GetLocalAsString(c, "sub")
 	if subject == "" {
 		err := errors.New("user is not authorized")

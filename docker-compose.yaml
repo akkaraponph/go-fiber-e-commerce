@@ -11,15 +11,6 @@ services:
       - TZ=Asia/Bangkok
       - DB_URL=${DB_URL}  # Ensure this is set in your .env file
 
-  order-service:
-    build:
-      context: ./services/order
-      dockerfile: Dockerfile
-    ports:
-      - "8081:8081" 
-    environment:
-      - DB_URL=${DB_URL}
-
   zoo1:
     image: confluentinc/cp-zookeeper:7.3.2
     hostname: zoo1

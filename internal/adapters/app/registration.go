@@ -2,7 +2,7 @@ package app
 
 import (
 	"github.com/billowdev/go-fiber-e-commerce/internal/adapters/http/routers"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )
 

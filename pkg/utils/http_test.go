@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 func call(t *testing.T, app *fiber.App, target string) (int, string) {
 	t.Helper()
-	resp, err := app.Test(httptest.NewRequest("GET", target, nil), -1)
+	resp, err := app.Test(httptest.NewRequest("GET", target, nil), fiber.TestConfig{Timeout: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,10 +22,10 @@ func call(t *testing.T, app *fiber.App, target string) (int, string) {
 
 func TestResponsesBaseline(t *testing.T) {
 	app := fiber.New()
-	app.Get("/s", func(c *fiber.Ctx) error { return NewSuccessResponse(c, "", map[string]int{"a": 1}) })
-	app.Get("/s2", func(c *fiber.Ctx) error { return NewSuccessResponse(c, "custom", nil) })
-	app.Get("/e", func(c *fiber.Ctx) error { return NewErrorResponse(c, "", nil) })
-	app.Get("/e2", func(c *fiber.Ctx) error { return NewErrorResponse(c, "bad", "d") })
+	app.Get("/s", func(c fiber.Ctx) error { return NewSuccessResponse(c, "", map[string]int{"a": 1}) })
+	app.Get("/s2", func(c fiber.Ctx) error { return NewSuccessResponse(c, "custom", nil) })
+	app.Get("/e", func(c fiber.Ctx) error { return NewErrorResponse(c, "", nil) })
+	app.Get("/e2", func(c fiber.Ctx) error { return NewErrorResponse(c, "bad", "d") })
 
 	cases := []struct {
 		path, code, msg string
@@ -59,7 +59,7 @@ func TestMapQueryParamsBaseline(t *testing.T) {
 		City string `json:"city"`
 	}
 	app := fiber.New()
-	app.Get("/q", func(c *fiber.Ctx) error {
+	app.Get("/q", func(c fiber.Ctx) error {
 		return c.JSON(MapQueryParamsToMap(c, &F{}))
 	})
 	// existing behaviour: value is looked up a second time using the first value as key.
@@ -79,7 +79,7 @@ func TestMapQueryParamsBaseline(t *testing.T) {
 
 func TestSubjectBaseline(t *testing.T) {
 	app := fiber.New()
-	app.Get("/sub", func(c *fiber.Ctx) error {
+	app.Get("/sub", func(c fiber.Ctx) error {
 		if v := c.Query("v"); v != "" {
 			if v == "int" {
 				c.Locals("sub", 5)

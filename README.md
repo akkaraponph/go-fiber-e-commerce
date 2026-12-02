@@ -10,22 +10,13 @@ This project follows the Hexagonal Architecture (also known as Ports and Adapter
 Contains the main application entry points. This is where the application starts and is responsible for setting up the application context, configuration, and running the server.
 
 `internal`
-The core of the application is divided into several packages:
-- `adapters`: Contains the implementations for interacting with external systems.
-  -  `app`: Application-level adapters.
-  -  `database`: Database-related adapters, including models and seeders.
-     - `models`: Database models used for ORM.
-     - `seeders`: Scripts for populating the database with initial data.
-   - `http`: HTTP-related adapters, including handlers and routers.
-     - `handlers`: HTTP request handlers, organized by domain (e.g., documents, orders, system_fields).
-     - `routers`: Routing configurations for handling HTTP requests and responses.
-   - `repositories`: Data access repositories, organized by domain (e.g., documents, orders, system_fields).
- - `core`: Contains the business logic and domain-specific code.
-	- `domain`: Domain models and business entities, organized by domain (e.g., documents, orders, system_fields).
-	- `ports`: Interfaces that define the interactions between the core domain and the external systems.
-    	- documents, master_files, orders, system_fields: Ports for different domains.
+Contains the application internals, organized into adapters and domain modules:
+- `adapters`: Application-wide adapters such as HTTP routing and database access.
+- `core`: Shared domain types and cross-module core abstractions.
+- `modules/order`: The order bounded context, with its domain and adapter code.
+- `modules/shopping_cart`: The shopping cart bounded context and its domain.
 
-  - `services`: Business logic and use cases, organized by domain (e.g., documents, orders, system_fields).
+Each module is part of the root Go module and is composed into the single application; modules do not run as separate services.
 
 
 `pkg`
@@ -1153,3 +1144,10 @@ Table ChangeLogs [NOTE: "Records changes made to various entities within the sys
 }
 ```
 
+## Toolchain and Fiber v3 upgrade notes
+
+- Go 1.27.4 and Fiber v3.7.0 (`github.com/gofiber/fiber/v3`); CI and the root `Dockerfile` (`golang:1.27.4-alpine3.24`) use the same Go version.
+- Scope: the root app only. `Dockerfile.worker` (references a missing `cmd/worker/main.go`) and the independent `services/*` modules are not part of this upgrade.
+- **Source-breaking change for external Go callers:** exported helpers (`utils.NewSuccessResponse`, `utils.NewErrorResponse`, `utils.GetLocalAsString`, `utils.MapQueryParamsToMap`, `utils.ParseSubjectUUID`, `helpers.HelperSetSubject`, `pagination.NewPaginationResponse`, `pagination.GetAPIEndpoint`, `pagination.NewPaginationParams`) now take `fiber.Ctx` (interface) instead of `*fiber.Ctx`.
+- Known HTTP differences vs Fiber v2 (accepted): CORS now sends `Access-Control-Allow-Origin: *` even when the request has no `Origin`; `Access-Control-Allow-Methods` uses `", "` separators; the default 404 body is `Not Found`.
+- Rollback: redeploy the previous image/artifact built from the pre-upgrade revision with its existing configuration. No data migration is involved.

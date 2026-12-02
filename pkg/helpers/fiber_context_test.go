@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 func TestSubjectBaseline(t *testing.T) {
 	app := fiber.New()
-	app.Get("/", func(c *fiber.Ctx) error {
+	app.Get("/", func(c fiber.Ctx) error {
 		if v := c.Query("v"); v != "" {
 			c.Locals("sub", v)
 		}
@@ -26,7 +26,7 @@ func TestSubjectBaseline(t *testing.T) {
 		return c.SendString(s)
 	})
 	for q, want := range map[string]string{"": "ERR:subject not found in context", "?v=abc": "abc"} {
-		resp, err := app.Test(httptest.NewRequest("GET", "/"+q, nil), -1)
+		resp, err := app.Test(httptest.NewRequest("GET", "/"+q, nil), fiber.TestConfig{Timeout: 0})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,19 +8,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 func newTestApp() *fiber.App {
 	app := NewFiberHTTPService(&FiberHttpServiceParams{Port: "0"})
-	app.Post("/echo", func(c *fiber.Ctx) error { return c.SendString("reached") })
-	app.Get("/ok", func(c *fiber.Ctx) error { return c.SendString("reached") })
+	app.Post("/echo", func(c fiber.Ctx) error { return c.SendString("reached") })
+	app.Get("/ok", func(c fiber.Ctx) error { return c.SendString("reached") })
 	return app
 }
 
 func do(t *testing.T, app *fiber.App, req *http.Request) *http.Response {
 	t.Helper()
-	resp, err := app.Test(req, -1)
+	resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -36,9 +36,10 @@ func TestCORSBaseline(t *testing.T) {
 			t.Fatalf("status %d", resp.StatusCode)
 		}
 		t.Logf("no-origin ACAO=%q", resp.Header.Get("Access-Control-Allow-Origin"))
-		// v2 baseline: no Origin header on the request => no ACAO header.
-		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
-			t.Errorf("ACAO=%q want empty", got)
+		// D1 DIFFERENCE (accepted: v3 behavior): Fiber v2 emitted no ACAO header when the request
+		// had no Origin; v3 emits "*". Pinned here so any further drift is caught.
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Errorf("ACAO=%q want * (v3 observed; v2 baseline was empty)", got)
 		}
 	})
 
@@ -68,7 +69,8 @@ func TestCORSBaseline(t *testing.T) {
 			if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
 				t.Errorf("ACAO=%q", got)
 			}
-			if got := resp.Header.Get("Access-Control-Allow-Methods"); got != "GET,POST,HEAD,PUT,DELETE,PATCH" {
+			// Same method set as the v2 baseline ("GET,POST,..."); v3 separates with ", " (D1: whitespace only).
+			if got := resp.Header.Get("Access-Control-Allow-Methods"); got != "GET, POST, HEAD, PUT, DELETE, PATCH" {
 				t.Errorf("ACAM=%q", got)
 			}
 		})
@@ -82,7 +84,10 @@ func TestUnmatchedRoute(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Errorf("status %d want 404", resp.StatusCode)
 	}
-	t.Logf("404 body=%q", b)
+	// D1 DIFFERENCE (accepted): v2 body was "Cannot GET /v1/nothing"; v3 is "Not Found". Status unchanged.
+	if string(b) != "Not Found" {
+		t.Errorf("404 body=%q", b)
+	}
 }
 
 func TestBodyLimitBoundary(t *testing.T) {
@@ -95,6 +100,7 @@ func TestBodyLimitBoundary(t *testing.T) {
 	}{
 		{"below", limit - 1, 200},
 		{"at", limit, 200},
+		// v2 and v3: app.Test surfaces the rejection as an error; handler is not reached.
 		{"above", limit + 1, 413},
 	}
 	for _, tc := range cases {
@@ -102,9 +108,7 @@ func TestBodyLimitBoundary(t *testing.T) {
 			req := httptest.NewRequest("POST", "/echo", bytes.NewReader(make([]byte, tc.size)))
 			req.Header.Set("Content-Type", "application/octet-stream")
 			if tc.want == 413 {
-				// v2 baseline: app.Test surfaces the over-limit rejection as an error
-				// and the handler is never reached.
-				if _, err := app.Test(req, -1); err == nil || !strings.Contains(err.Error(), "body size exceeds the given limit") {
+				if _, err := app.Test(req, fiber.TestConfig{Timeout: 0}); err == nil || !strings.Contains(err.Error(), "body size exceeds the given limit") {
 					t.Errorf("want body-limit error, got %v", err)
 				}
 				return

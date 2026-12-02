@@ -2,7 +2,7 @@ package utils
 
 import (
 	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
-	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v3"
 )
 
 type APIResponse struct {
@@ -11,7 +11,7 @@ type APIResponse struct {
 	Data          interface{} `json:"data"`
 }
 
-func NewSuccessResponse(c *fiber.Ctx, message string, data interface{}) error {
+func NewSuccessResponse(c fiber.Ctx, message string, data interface{}) error {
 	if message == "" {
 		message = "The process was successful"
 	}
@@ -23,7 +23,7 @@ func NewSuccessResponse(c *fiber.Ctx, message string, data interface{}) error {
 	return c.Status(200).JSON(response)
 }
 
-func NewErrorResponse(c *fiber.Ctx, message string, data interface{}) error {
+func NewErrorResponse(c fiber.Ctx, message string, data interface{}) error {
 	if message == "" {
 		message = "The process was failed"
 	}
