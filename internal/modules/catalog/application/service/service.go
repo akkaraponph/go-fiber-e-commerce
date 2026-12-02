@@ -18,7 +18,7 @@ type Catalog struct {
 	audit commerce.Auditor
 }
 
-func New(repo ports.Repository, tx commerce.Transactor, audit commerce.Auditor) *Catalog {
+func NewCatalogService(repo ports.Repository, tx commerce.Transactor, audit commerce.Auditor) *Catalog {
 	return &Catalog{repo: repo, tx: tx, audit: audit}
 }
 

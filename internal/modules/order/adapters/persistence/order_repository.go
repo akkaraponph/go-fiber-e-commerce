@@ -7,26 +7,20 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
 	"gorm.io/gorm"
 )
 
-type orderRepository struct{ db *gorm.DB }
+type orderRepository struct{ repository.Store }
 
 func NewOrderRepository(db *gorm.DB) ports.OrderRepository {
-	return &orderRepository{db: db}
-}
-
-// conn returns the transaction carried by ctx, or the base connection.
-func (r *orderRepository) conn(ctx context.Context) *gorm.DB {
-	return transactors.HelperExtractTx(ctx, r.db).WithContext(ctx)
+	return &orderRepository{Store: repository.Store{DB: db}}
 }
 
 func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 	m := toModel(o)
-	if err := r.conn(ctx).Create(m).Error; err != nil {
+	if err := r.Conn(ctx).Create(m).Error; err != nil {
 		return repository.Error(err)
 	}
 	*o = *m.toDomain()
@@ -35,7 +29,7 @@ func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 
 func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Order, error) {
 	var m OrderModel
-	err := r.conn(ctx).Preload("Items", func(db *gorm.DB) *gorm.DB {
+	err := r.Conn(ctx).Preload("Items", func(db *gorm.DB) *gorm.DB {
 		return db.Order("created_at ASC, id")
 	}).First(&m, "id = ?", id).Error
 	if err != nil {
@@ -48,7 +42,7 @@ func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.O
 }
 
 func (r *orderRepository) List(ctx context.Context, owner uuid.UUID, limit, offset int) (ports.Page[domain.Order], error) {
-	return list(r.conn(ctx).Where("created_by = ?", owner), limit, offset)
+	return list(r.Conn(ctx).Where("created_by = ?", owner), limit, offset)
 }
 
 func list(q *gorm.DB, limit, offset int) (ports.Page[domain.Order], error) {
@@ -70,7 +64,7 @@ func list(q *gorm.DB, limit, offset int) (ports.Page[domain.Order], error) {
 }
 
 func (r *orderRepository) UpdateStatus(ctx context.Context, id uuid.UUID, from, to domain.Status) error {
-	res := r.conn(ctx).Model(&OrderModel{}).
+	res := r.Conn(ctx).Model(&OrderModel{}).
 		Where("id = ? AND status = ?", id, string(from)).Update("status", string(to))
 	if res.Error != nil {
 		return res.Error

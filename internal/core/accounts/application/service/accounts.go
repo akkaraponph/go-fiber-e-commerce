@@ -33,7 +33,7 @@ type Accounts struct {
 	oauthRepo ports.OAuthRepository
 }
 
-func New(r ports.Repository, p ports.Passwords, t commerce.Transactor, a commerce.Auditor, o ports.OAuthGateway, or ports.OAuthRepository) *Accounts {
+func NewAccountService(r ports.Repository, p ports.Passwords, t commerce.Transactor, a commerce.Auditor, o ports.OAuthGateway, or ports.OAuthRepository) *Accounts {
 	return &Accounts{repo: r, passwords: p, tx: t, audit: a, oauth: o, oauthRepo: or}
 }
 

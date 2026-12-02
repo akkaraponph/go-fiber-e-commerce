@@ -18,7 +18,7 @@ type Reviews struct {
 	audit  commerce.Auditor
 }
 
-func New(r ports.Repository, o api.Purchases, t commerce.Transactor, a commerce.Auditor) *Reviews {
+func NewReviewService(r ports.Repository, o api.Purchases, t commerce.Transactor, a commerce.Auditor) *Reviews {
 	return &Reviews{repo: r, orders: o, tx: t, audit: a}
 }
 func (s *Reviews) Create(ctx context.Context, kind domain.Kind, owner, id uuid.UUID, in ports.Input) (out domain.Review, err error) {

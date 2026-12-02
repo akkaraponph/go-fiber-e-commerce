@@ -5,15 +5,28 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	"gorm.io/gorm"
 )
 
+type txKey struct{}
+
 type Store struct{ DB *gorm.DB }
 
+// Conn returns the active transaction carried by ctx, or the base DB connection.
 func (s Store) Conn(ctx context.Context) *gorm.DB {
-	return transactors.HelperExtractTx(ctx, s.DB).WithContext(ctx)
+	if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok && tx != nil {
+		return tx.WithContext(ctx)
+	}
+	return s.DB.WithContext(ctx)
+}
+
+// WithinTransaction runs fn inside a database transaction carried in ctx.
+// Nested calls join the active transaction via GORM savepoints.
+func (s Store) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return s.Conn(ctx).Transaction(func(tx *gorm.DB) error {
+		return fn(context.WithValue(ctx, txKey{}, tx))
+	})
 }
 
 func Error(err error) error {

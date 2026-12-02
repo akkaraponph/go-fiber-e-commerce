@@ -5,7 +5,6 @@ package order
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	marketing "github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing/api"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/cartclient"
@@ -20,7 +19,7 @@ import (
 
 func Register(r fiber.Router, db *gorm.DB, carts cartapi.Checkout) {
 	repo := persistence.NewOrderRepository(db)
-	svc := service.NewOrderService(repo, cartclient.New(carts), transactors.NewTransactorRepo(db))
+	svc := service.NewOrderService(repo, cartclient.New(carts), repository.Store{DB: db})
 	httpadapter.NewOrderHandler(svc).Register(r)
 }
 
@@ -28,7 +27,7 @@ func Register(r fiber.Router, db *gorm.DB, carts cartapi.Checkout) {
 func RegisterStorefront(r fiber.Router, db *gorm.DB, carts cartapi.Checkout, catalog service.Catalog, coupons marketing.Coupons) ports.Storefront {
 	store := repository.Store{DB: db}
 	svc := service.NewStorefront(persistence.NewOrderRepository(db), cartclient.New(carts),
-		transactors.NewTransactorRepo(db), persistence.DetailsRepository{Store: store}, catalog, coupons, payment.Demo{}, commerce.NewAuditRecorder(store))
+		store, persistence.DetailsRepository{Store: store}, catalog, coupons, payment.Demo{}, commerce.NewAuditRecorder(store))
 	httpadapter.NewOrderHandler(svc).Register(r)
 	return svc
 }

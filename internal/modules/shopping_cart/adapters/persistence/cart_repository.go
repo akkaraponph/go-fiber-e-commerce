@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
@@ -16,19 +15,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type cartRepository struct{ db *gorm.DB }
+type cartRepository struct{ repository.Store }
 
 func NewCartRepository(db *gorm.DB) ports.EditableRepository {
-	return &cartRepository{db: db}
-}
-
-// conn returns the transaction carried by ctx, or the base connection.
-func (r *cartRepository) conn(ctx context.Context) *gorm.DB {
-	return transactors.HelperExtractTx(ctx, r.db).WithContext(ctx)
+	return &cartRepository{Store: repository.Store{DB: db}}
 }
 
 func (r *cartRepository) Create(ctx context.Context, c *domain.Cart) error {
-	return r.conn(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.Conn(ctx).Transaction(func(tx *gorm.DB) error {
 		if c.Status == domain.StatusActive {
 			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 912733))", c.UserID.String()).Error; err != nil {
 				return err
@@ -65,12 +59,12 @@ func findActive(db *gorm.DB, owner uuid.UUID) (*domain.Cart, error) {
 }
 
 func (r *cartRepository) FindActive(ctx context.Context, owner uuid.UUID) (*domain.Cart, error) {
-	return findActive(r.conn(ctx), owner)
+	return findActive(r.Conn(ctx), owner)
 }
 
 func (r *cartRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Cart, error) {
 	var m CartModel
-	err := r.conn(ctx).Preload("Items", func(db *gorm.DB) *gorm.DB {
+	err := r.Conn(ctx).Preload("Items", func(db *gorm.DB) *gorm.DB {
 		return db.Order("created_at ASC, id")
 	}).First(&m, "id = ?", id).Error
 	if err != nil {
@@ -85,7 +79,7 @@ func (r *cartRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Ca
 // AddItem locks the cart row for the transaction so concurrent calls (and a
 // concurrent checkout) serialize; no duplicate lines are created.
 func (r *cartRepository) AddItem(ctx context.Context, item *domain.CartItem) error {
-	return r.conn(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.Conn(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockActiveCart(tx, item.CartID); err != nil {
 			return err
 		}
@@ -123,7 +117,7 @@ func (r *cartRepository) AddItem(ctx context.Context, item *domain.CartItem) err
 
 func (r *cartRepository) CheckoutActive(ctx context.Context, userID uuid.UUID) (*domain.Cart, error) {
 	var out *domain.Cart
-	err := r.conn(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.Conn(ctx).Transaction(func(tx *gorm.DB) error {
 		var m CartModel
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("user_id = ? AND status = ?", userID, domain.StatusActive).
@@ -164,7 +158,7 @@ func lockActiveCart(tx *gorm.DB, id uuid.UUID) error {
 
 func (r *cartRepository) SetQuantity(ctx context.Context, cart, id uuid.UUID, quantity int) (*domain.CartItem, error) {
 	var out *domain.CartItem
-	err := r.conn(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.Conn(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockActiveCart(tx, cart); err != nil {
 			return err
 		}
@@ -187,7 +181,7 @@ func (r *cartRepository) SetQuantity(ctx context.Context, cart, id uuid.UUID, qu
 }
 
 func (r *cartRepository) RemoveItem(ctx context.Context, cart, id uuid.UUID) error {
-	return r.conn(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.Conn(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockActiveCart(tx, cart); err != nil {
 			return err
 		}

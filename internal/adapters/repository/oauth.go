@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 )
@@ -37,7 +36,7 @@ func (r OAuth) FindLink(ctx context.Context, subject string) (uuid.UUID, error) 
 	return out.UserID, err
 }
 func (r OAuth) SaveLink(ctx context.Context, owner uuid.UUID, t domain.OAuthTokens, allowCreate bool) error {
-	return transactors.NewTransactorRepo(r.DB).WithinTransaction(ctx, func(ctx context.Context) error {
+	return r.WithinTransaction(ctx, func(ctx context.Context) error {
 		store := r.Store
 		type provider struct{ ID uuid.UUID }
 		p, err := One[provider](store, ctx, `INSERT INTO oauth_providers (provider_name,client_id)
@@ -76,7 +75,7 @@ func (r OAuth) SaveLink(ctx context.Context, owner uuid.UUID, t domain.OAuthToke
 }
 
 func (r OAuth) Unlink(ctx context.Context, id uuid.UUID) error {
-	return transactors.NewTransactorRepo(r.DB).WithinTransaction(ctx, func(ctx context.Context) error {
+	return r.WithinTransaction(ctx, func(ctx context.Context) error {
 		store := r.Store
 		if err := store.Change(ctx, `DELETE FROM oauth_access_tokens t USING oauth_providers p
 			WHERE t.provider_id=p.id AND p.provider_name='google' AND t.user_id=?`, id); err != nil {

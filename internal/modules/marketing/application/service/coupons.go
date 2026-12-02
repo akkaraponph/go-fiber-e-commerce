@@ -19,7 +19,7 @@ type Marketing struct {
 	audit commerce.Auditor
 }
 
-func New(r ports.Repository, t commerce.Transactor, a commerce.Auditor) *Marketing {
+func NewMarketingService(r ports.Repository, t commerce.Transactor, a commerce.Auditor) *Marketing {
 	return &Marketing{repo: r, tx: t, audit: a}
 }
 

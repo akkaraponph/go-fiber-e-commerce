@@ -13,7 +13,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/credentials"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/google"
 	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/http"
@@ -58,8 +57,8 @@ func New(db *gorm.DB, o Options) (*Module, error) {
 			return nil, errors.New("SMTP_ADDRESS requires a host:port and a valid MAIL_FROM")
 		}
 	}
-	return &Module{Service: service.New(repository.Repository{Store: store}, credentials.Argon2{},
-		transactors.NewTransactorRepo(db), commerce.NewAuditRecorder(store), gateway, tokens), options: o}, nil
+	return &Module{Service: service.NewAccountService(repository.AccountRepository{Store: store}, credentials.Argon2{},
+		store, commerce.NewAuditRecorder(store), gateway, tokens), options: o}, nil
 }
 
 func (m *Module) Register(r fiber.Router) {

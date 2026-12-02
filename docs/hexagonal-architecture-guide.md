@@ -112,7 +112,7 @@ flowchart LR
     Compose[Composition code] -. supplies adapter .-> UseCase
 ```
 
-The [architecture boundary test](../internal/architecture/boundary_test.go) checks that core and module domain/application packages do not directly import infrastructure adapters or web/database frameworks. The test checks package imports; it does not prove runtime behavior by itself.
+These dependency boundaries are architectural guidelines in this project; they are not currently enforced by an automated dependency checker.
 
 ## A path for adding a feature
 
