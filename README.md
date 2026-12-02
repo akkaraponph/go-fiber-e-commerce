@@ -20,6 +20,20 @@ A runnable learning project that implements the supplied e-commerce ER diagram a
 
 For local Go development, use Go **1.27.4**. Start just the supporting services with `docker compose up -d db mailpit`, then run `go run ./cmd`. The values in `env-sample` point to the Compose services on localhost. The bootstrap process creates the admin once and leaves its account and password intact on subsequent starts.
 
+The Makefile provides shortcuts for common development tasks. Run `make help` to list them. Typical local development commands are:
+
+```sh
+cp env-sample .env        # configure the local app and database
+make deps-up              # start PostgreSQL and Mailpit
+make run                  # run the API
+```
+
+Background jobs use River on PostgreSQL; its tables are created with the other migrations when `DB_RUN_MIGRATION=true`, otherwise run `make river-migrate`. See [`internal/platform/tasks/riverqueue`](internal/platform/tasks/riverqueue/README.md).
+
+Use `make integration TEST_DB_URL='postgres://…'` only with a disposable PostgreSQL database; integration tests migrate tables and install the `uuid-ossp` extension.
+
+On macOS, `make cache-info` shows the active Go cache paths (usually under `~/Library/Caches/go-build` and `~/go/pkg/mod`). `make clean-go-cache` clears the Go build, test, fuzz, and downloaded module caches for the current Go environment. Go will rebuild or download them again as needed; clearing the module cache can make the next build slower. `make clean-all` also removes this repository's build and coverage artifacts.
+
 ## Explore the API
 
 Requests with JSON bodies use `Content-Type: application/json`. Send `Authorization: Bearer <access_token>` for authenticated calls. Opaque access tokens expire in 15 minutes. Refresh tokens expire in 30 days, rotate on use, and retire the previous access token. Pagination uses `limit` and `offset`.
@@ -50,7 +64,7 @@ Requests with JSON bodies use `Content-Type: application/json`. Send `Authorizat
 
 ## Learn from the implementation
 
-New to the code structure? Start with the [hexagonal architecture guide](docs/hexagonal-architecture-guide.md), then use the [architecture walkthrough](architecture.md) to trace checkout in detail. The [original ER reference](docs/erd-reference.md) beside the [SQL schema](internal/adapters/database/schema.sql) shows how the source model maps to code.
+New to the code structure? Start with the [hexagonal architecture guide](docs/hexagonal-architecture-guide.md), then use the [architecture walkthrough](architecture.md) to trace checkout in detail. The [original ER reference](docs/erd-reference.md) beside the [SQL schema](internal/platform/database/schema.sql) shows how the source model maps to code.
 
 [Open the supplied ER diagram](docs/exclusive-e-comerse-example.svg)
 
@@ -90,7 +104,7 @@ TEST_DB_URL='postgres://commerce:local-commerce@127.0.0.1:5432/commerce_test?ssl
 
 Request arrows show calls; source dependencies point toward interfaces and business rules.
 
-The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit recorder](internal/core/commerce/audit.go) validates common fields for audited writes across modules. Each module chooses the actions it records and passes its transaction context through to the PostgreSQL writer. See the [checkout walkthrough and audit wiring](architecture.md).
+The [HTTP handler](internal/modules/storefront/order/adapter/http/order_handler.go) calls the [Storefront port](internal/modules/storefront/order/port/storefront.go); the [service](internal/modules/storefront/order/application/storefront.go) uses a [cart port](internal/modules/storefront/order/port/ports.go), [catalog](internal/modules/storefront/catalog/api/api.go), [coupon](internal/modules/engagement/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/storefront/order/order_router.go) connects concrete adapters. The shared [audit recorder](internal/application/services/commerce/audit.go) validates common fields for audited writes across modules. Each module chooses the actions it records and passes its transaction context through to the PostgreSQL writer. See the [checkout walkthrough and audit wiring](architecture.md).
 
 ### GraphQL catalog and checkout
 

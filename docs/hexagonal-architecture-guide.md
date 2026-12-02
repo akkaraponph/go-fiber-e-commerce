@@ -16,12 +16,12 @@ The picture is a logical view of the checkout flow. It does not describe deploym
 
 | Part | What it does | Example in this project |
 | --- | --- | --- |
-| Driving adapter | Accepts an outside request and translates it into an application call. | [Order HTTP handler](../internal/modules/order/adapters/http/order_handler.go), [GraphQL handler](../internal/adapters/graphql/handler.go) |
-| Application service | Runs a use case and coordinates the work it needs. | [Catalog service](../internal/modules/catalog/application/service/service.go), [Storefront service](../internal/modules/order/application/service/storefront.go) |
-| Domain | Holds business concepts and rules for its module. | [Order domain](../internal/modules/order/domain/order_domain.go) |
-| Port | Names a capability the caller needs, using Go interfaces. | [Storefront and repository ports](../internal/modules/order/application/ports/storefront.go), [catalog ports](../internal/modules/catalog/application/ports/ports.go) |
-| Driven adapter | Connects a port to storage or another system. | [Order persistence adapter](../internal/modules/order/adapters/persistence/order_repository.go), [cart client adapter](../internal/modules/order/adapters/cartclient/client.go), [PostgreSQL store](../internal/adapters/repository/store.go) |
-| Composition | Creates concrete services and adapters, then connects them. | [Order module](../internal/modules/order/module.go), [application registration](../internal/adapters/app/registration.go) |
+| Driving adapter | Accepts an outside request and translates it into an application call. | [Order HTTP handler](../internal/modules/storefront/order/adapter/http/order_handler.go), [GraphQL handler](../internal/adapters/graphql/handler.go) |
+| Application service | Runs a use case and coordinates the work it needs. | [Catalog service](../internal/modules/storefront/catalog/application/service.go), [Storefront service](../internal/modules/storefront/order/application/storefront.go) |
+| Domain | Holds business concepts and rules for its module. | [Order domain](../internal/modules/storefront/order/domain/order_domain.go) |
+| Port | Names a capability the caller needs, using Go interfaces. | [Storefront and repository ports](../internal/modules/storefront/order/port/storefront.go), [catalog ports](../internal/modules/storefront/catalog/port/ports.go) |
+| Driven adapter | Connects a port to storage or another system. | [Order persistence adapter](../internal/modules/storefront/order/adapter/repository/order_repository.go), [cart client adapter](../internal/modules/storefront/order/adapter/cartclient/client.go), [PostgreSQL store](../internal/platform/database/postgres/store.go) |
+| Composition | Creates concrete services and adapters, then connects them. | [Order module](../internal/modules/storefront/order/order_router.go), [application registration](../internal/adapters/app/registration.go) |
 
 An interface is a small contract. For example, the order service can ask for a cart checkout snapshot through its `CartReader` contract. The `cartclient` adapter translates that call to the shopping cart module's public API. The order service does not need to know how the cart stores its rows.
 
@@ -52,7 +52,7 @@ Here is where to follow the code:
 2. [`handler.go`](../internal/adapters/graphql/handler.go) configures gqlgen and bridges the request from Fiber.
 3. [`resolver.go`](../internal/adapters/graphql/resolver.go) defines the `ProductReader` capability; [`schema.resolvers.go`](../internal/adapters/graphql/schema.resolvers.go) validates the query inputs and calls it.
 4. The catalog service's `Products` method calls its repository interface.
-5. [`catalog/module.go`](../internal/modules/catalog/module.go) wires the service to the persistence adapter. The adapter uses the shared PostgreSQL store.
+5. [`catalog_router.go`](../internal/modules/storefront/catalog/catalog_router.go) wires the service to the persistence adapter. The adapter uses the shared PostgreSQL store.
 
 The schema is in [`schema.graphqls`](../internal/adapters/graphql/schema.graphqls). The `basePriceMinor` field is a decimal string, so large 64-bit prices are not narrowed to GraphQL's 32-bit `Int` type. The public endpoint and a runnable query are in the [README](../README.md#graphql-catalog-and-checkout).
 
@@ -86,17 +86,17 @@ sequenceDiagram
     HTTP-->>Client: HTTP response
 ```
 
-The [REST order handler](../internal/modules/order/adapters/http/order_handler.go) calls the `Storefront` interface. The [GraphQL checkout resolver](../internal/adapters/graphql/schema.resolvers.go) calls the same service through its `CartCheckout` interface. It requires a caller ID from the shared authentication middleware and supports pickup with an optional coupon. The [Storefront service](../internal/modules/order/application/service/storefront.go) owns the checkout workflow and opens a transaction. The [cart contract](../internal/modules/order/application/ports/ports.go), [catalog API](../internal/modules/catalog/api/api.go), and [coupon API](../internal/modules/marketing/api/api.go) let it work with other modules without reading their tables directly. The adapters use the transaction carried in the context, so participating database writes can commit or roll back together. A database rollback cannot undo an external side effect.
+The [REST order handler](../internal/modules/storefront/order/adapter/http/order_handler.go) calls the `Storefront` interface. The [GraphQL checkout resolver](../internal/adapters/graphql/schema.resolvers.go) calls the same service through its `CartCheckout` interface. It requires a caller ID from the shared authentication middleware and supports pickup with an optional coupon. The [Storefront service](../internal/modules/storefront/order/application/storefront.go) owns the checkout workflow and opens a transaction. The [cart contract](../internal/modules/storefront/order/port/ports.go), [catalog API](../internal/modules/storefront/catalog/api/api.go), and [coupon API](../internal/modules/engagement/marketing/api/api.go) let it work with other modules without reading their tables directly. The adapters use the transaction carried in the context, so participating database writes can commit or roll back together. A database rollback cannot undo an external side effect.
 
 Read the [architecture reference](../architecture.md#trace-checkout) for more detail about locking, stock reservation, and transaction behavior.
 
-## What belongs in `internal/core`?
+## What belongs in `internal/application`?
 
-The [audit recorder](../internal/core/commerce/audit.go) is a shared capability used by accounts, catalog, marketing, orders, and reviews. Its job is to validate the actor ID, entity ID, entity type, and action, then pass the event and the caller's transaction context to an `AuditWriter`. The [PostgreSQL adapter](../internal/adapters/repository/store.go) writes the event to `change_logs`. If the write fails, the calling use case can return the error and roll back its transaction.
+The [audit recorder](../internal/application/services/commerce/audit.go) is a shared capability used by accounts, catalog, marketing, orders, and reviews. Its job is to validate the actor ID, entity ID, entity type, and action, then pass the event and the caller's transaction context to an `AuditWriter`. The [PostgreSQL audit adapter](../internal/platform/database/postgres/audit/audit.go) writes the event to `change_logs`. If the write fails, the calling use case can return the error and roll back its transaction.
 
-The [audit read use case](../internal/core/commerce/commerce.go) checks the actor's `audit:read` permission before reading through `AuditReader`. The two interfaces let the core tests exercise recording and reading without a database.
+The [audit read use case](../internal/application/services/commerce/audit.go) checks the actor's `audit:read` permission before reading through `AuditReader`. The two interfaces let the shared application tests exercise recording and reading without a database.
 
-A module still decides its own business rules. Catalog decides whether a product can be changed; order decides whether an order can move to its next state. Shared core code is appropriate when multiple modules need the same stable behavior or contract. A rule used by only one module belongs with that module.
+A module still decides its own business rules. Catalog decides whether a product can be changed; order decides whether an order can move to its next state. Shared application code is appropriate when multiple modules need the same stable behavior or contract. A rule used by only one module belongs with that module.
 
 ## How dependencies point
 
