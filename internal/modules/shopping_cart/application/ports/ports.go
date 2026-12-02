@@ -29,5 +29,7 @@ type AddItemInput struct {
 type CartRepository interface {
 	Create(ctx context.Context, c *domain.Cart) error
 	FindByID(ctx context.Context, id uuid.UUID) (*domain.Cart, error)
+	// AddItem stores the item, merging quantity into an existing line for the
+	// same product and variant. It returns ErrNotFound if the cart is missing.
 	AddItem(ctx context.Context, item *domain.CartItem) error
 }

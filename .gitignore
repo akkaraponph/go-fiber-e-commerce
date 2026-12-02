@@ -12,3 +12,5 @@
 # Local environment overrides
 /.env.local
 /.env.*.local
+
+.tarosec

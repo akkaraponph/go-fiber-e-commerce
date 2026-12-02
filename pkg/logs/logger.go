@@ -79,7 +79,6 @@ func Info(message string, fields ...zap.Field) {
 	logger.Info(message, fields...)
 }
 
-
 // Error logs error messages with the error and additional context.
 func Error(err error, message string, fields ...zap.Field) {
 	log.Printf("Error: %s - %v\n", message, err)

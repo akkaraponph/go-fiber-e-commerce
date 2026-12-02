@@ -18,7 +18,7 @@ Each module under `internal/modules/<name>` follows the same hexagonal layout:
     persistence/            # GORM driven adapter
 ```
 
-Order (`/v1/orders`) and shopping cart (`/v1/carts`) have a minimal create/get(/list/add-item) slice registered from `internal/adapters/app`. Order and cart models are in the migration list. The domain structs still carry GORM tags, so the domain is not yet fully persistence-free.
+Order (`/v1/orders`) and shopping cart (`/v1/carts`) have a minimal create/get(/list/add-item) slice registered from `internal/adapters/app`. Domain structs are plain Go types; GORM models and mappers live in each module's `adapters/persistence`, and the migration list uses those models. Errors are rendered as `{"error":{"code","message"}}` by `configs.ErrorHandler`. Repository integration tests run when `TEST_DB_URL` points at a disposable Postgres.
 
 ## Runtime shape
 

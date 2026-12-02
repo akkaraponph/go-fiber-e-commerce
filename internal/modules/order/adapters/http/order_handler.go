@@ -49,11 +49,11 @@ func (h *OrderHandler) get(c fiber.Ctx) error {
 func (h *OrderHandler) list(c fiber.Ctx) error {
 	limit, _ := strconv.Atoi(c.Query("limit", "20"))
 	offset, _ := strconv.Atoi(c.Query("offset", "0"))
-	os, err := h.svc.List(c.Context(), limit, offset)
+	page, err := h.svc.List(c.Context(), limit, offset)
 	if err != nil {
 		return mapErr(err)
 	}
-	return c.JSON(os)
+	return c.JSON(page)
 }
 
 func mapErr(err error) error {

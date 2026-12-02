@@ -11,9 +11,8 @@ type PaginationBatchProcessingResponse[T any] struct {
 	Page       int             `json:"page"`
 	PageSize   int             `json:"page_size"`
 	TotalPages int             `json:"total_pages"`
-	Rows       []T               `json:"rows"`
+	Rows       []T             `json:"rows"`
 }
-
 
 // CommonTimeFilters contains common time-based filters such as date ranges and timestamps.
 type CommonTimeFilters struct {

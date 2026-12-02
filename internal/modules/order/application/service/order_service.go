@@ -36,12 +36,17 @@ func (s *orderService) GetByID(ctx context.Context, id uuid.UUID) (*domain.Order
 	return s.repo.FindByID(ctx, id)
 }
 
-func (s *orderService) List(ctx context.Context, limit, offset int) ([]domain.Order, error) {
+func (s *orderService) List(ctx context.Context, limit, offset int) (ports.Page[domain.Order], error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	return s.repo.List(ctx, limit, offset)
+	page, err := s.repo.List(ctx, limit, offset)
+	if err != nil {
+		return ports.Page[domain.Order]{}, err
+	}
+	page.Limit, page.Offset = limit, offset
+	return page, nil
 }

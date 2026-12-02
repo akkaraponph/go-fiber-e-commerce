@@ -2,8 +2,8 @@ package database
 
 import (
 	userDomain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain/core/user"
-	orderDomain "github.com/billowdev/go-fiber-e-commerce/internal/modules/order/domain"
-	cartDomain "github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
+	orderPersistence "github.com/billowdev/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
+	cartPersistence "github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
 	"gorm.io/gorm"
 )
 
@@ -16,9 +16,9 @@ func RunMigrations(db *gorm.DB) error {
 
 		err = tx.AutoMigrate(
 			&userDomain.User{},
-			&orderDomain.Order{},
-			&cartDomain.Cart{},
-			&cartDomain.CartItem{},
+			&orderPersistence.OrderModel{},
+			&cartPersistence.CartModel{},
+			&cartPersistence.CartItemModel{},
 		)
 		if err != nil {
 			return err

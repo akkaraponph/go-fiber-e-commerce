@@ -38,9 +38,6 @@ func (s *cartService) AddItem(ctx context.Context, cartID uuid.UUID, in ports.Ad
 	if in.ProductID == uuid.Nil || in.Quantity <= 0 || in.UnitPrice < 0 {
 		return nil, ErrInvalidInput
 	}
-	if _, err := s.repo.FindByID(ctx, cartID); err != nil {
-		return nil, err
-	}
 	item := &domain.CartItem{
 		CartID: cartID, ProductID: in.ProductID, VariantID: in.VariantID,
 		Quantity: in.Quantity, UnitPrice: in.UnitPrice,

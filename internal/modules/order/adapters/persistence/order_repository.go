@@ -18,22 +18,38 @@ func NewOrderRepository(db *gorm.DB) ports.OrderRepository {
 }
 
 func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
-	return r.db.WithContext(ctx).Create(o).Error
+	m := toModel(o)
+	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
+		return err
+	}
+	*o = *m.toDomain()
+	return nil
 }
 
 func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Order, error) {
-	var o domain.Order
-	if err := r.db.WithContext(ctx).First(&o, "id = ?", id).Error; err != nil {
+	var m OrderModel
+	if err := r.db.WithContext(ctx).First(&m, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ports.ErrNotFound
 		}
 		return nil, err
 	}
-	return &o, nil
+	return m.toDomain(), nil
 }
 
-func (r *orderRepository) List(ctx context.Context, limit, offset int) ([]domain.Order, error) {
-	var out []domain.Order
-	err := r.db.WithContext(ctx).Order("created_at DESC").Limit(limit).Offset(offset).Find(&out).Error
-	return out, err
+func (r *orderRepository) List(ctx context.Context, limit, offset int) (ports.Page[domain.Order], error) {
+	var total int64
+	if err := r.db.WithContext(ctx).Model(&OrderModel{}).Count(&total).Error; err != nil {
+		return ports.Page[domain.Order]{}, err
+	}
+	var ms []OrderModel
+	err := r.db.WithContext(ctx).Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&ms).Error
+	if err != nil {
+		return ports.Page[domain.Order]{}, err
+	}
+	out := make([]domain.Order, 0, len(ms))
+	for i := range ms {
+		out = append(out, *ms[i].toDomain())
+	}
+	return ports.Page[domain.Order]{Items: out, Total: total, Limit: limit, Offset: offset}, nil
 }

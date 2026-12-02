@@ -84,8 +84,8 @@ func TestUnmatchedRoute(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Errorf("status %d want 404", resp.StatusCode)
 	}
-	// D1 DIFFERENCE (accepted): v2 body was "Cannot GET /v1/nothing"; v3 is "Not Found". Status unchanged.
-	if string(b) != "Not Found" {
+	// Errors are rendered by ErrorHandler as JSON (was plain "Not Found" with the default handler).
+	if string(b) != `{"error":{"code":404,"message":"Not Found"}}` {
 		t.Errorf("404 body=%q", b)
 	}
 }
