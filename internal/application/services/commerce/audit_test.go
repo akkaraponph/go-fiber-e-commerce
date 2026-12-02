@@ -1,4 +1,4 @@
-package commerce_test
+package service_test
 
 import (
 	"context"
@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	commerce "github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	service "github.com/refactorroom/go-fiber-e-commerce/internal/application/services/commerce"
 )
 
 type auditWriterFunc func(context.Context, commerce.AuditEvent) error
@@ -23,7 +24,7 @@ func TestAuditRecorderForwardsEventAndContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	calls := 0
-	recorder := commerce.NewAuditRecorder(auditWriterFunc(func(gotCtx context.Context, got commerce.AuditEvent) error {
+	recorder := service.NewAuditRecorder(auditWriterFunc(func(gotCtx context.Context, got commerce.AuditEvent) error {
 		calls++
 		if gotCtx != ctx || got != event {
 			t.Fatalf("writer received context %v and event %+v", gotCtx, got)
@@ -50,7 +51,7 @@ func TestAuditRecorderRejectsIncompleteEvents(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			event := valid
 			test.change(&event)
-			recorder := commerce.NewAuditRecorder(auditWriterFunc(func(context.Context, commerce.AuditEvent) error {
+			recorder := service.NewAuditRecorder(auditWriterFunc(func(context.Context, commerce.AuditEvent) error {
 				t.Fatal("invalid event reached the writer")
 				return nil
 			}))
@@ -63,7 +64,7 @@ func TestAuditRecorderRejectsIncompleteEvents(t *testing.T) {
 
 func TestAuditRecorderReturnsPersistenceError(t *testing.T) {
 	want := errors.New("audit write failed")
-	recorder := commerce.NewAuditRecorder(auditWriterFunc(func(context.Context, commerce.AuditEvent) error {
+	recorder := service.NewAuditRecorder(auditWriterFunc(func(context.Context, commerce.AuditEvent) error {
 		return want
 	}))
 	event := commerce.AuditEvent{EntityType: "entity", EntityID: uuid.New(), Action: "change", UserID: uuid.New()}

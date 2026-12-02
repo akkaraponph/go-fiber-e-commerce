@@ -1,4 +1,4 @@
-package commerce_test
+package service_test
 
 import (
 	"context"
@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	commerce "github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	service "github.com/refactorroom/go-fiber-e-commerce/internal/application/services/commerce"
 )
 
 type auditReader struct {
@@ -42,7 +43,7 @@ func TestListAudit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := &auditReader{entries: entries, err: tc.readerErr}
-			got, err := commerce.ListAudit(ctx, reader, tc.actor, -4, 7)
+			got, err := service.ListAudit(ctx, reader, tc.actor, -4, 7)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tc.wantErr)
 			}

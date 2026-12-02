@@ -1,7 +1,8 @@
+// Package commerce holds the shared domain contracts: error sentinels, permissions,
+// the authorizing Actor, and audit data. It imports no adapters or services.
 package commerce
 
 import (
-	"context"
 	"errors"
 	"time"
 
@@ -41,10 +42,6 @@ func (a Actor) Require(permission string) error {
 	return nil
 }
 
-type Transactor interface {
-	WithinTransaction(context.Context, func(context.Context) error) error
-}
-
 type AuditEvent struct {
 	ID          uuid.UUID `json:"id"`
 	EntityType  string    `json:"entity_type"`
@@ -54,22 +51,7 @@ type AuditEvent struct {
 	Description string    `json:"description"`
 }
 
-type Auditor interface {
-	Record(context.Context, AuditEvent) error
-}
-
 type AuditEntry struct {
 	AuditEvent
 	Timestamp time.Time `json:"timestamp"`
-}
-
-type AuditReader interface {
-	AuditEntries(context.Context, int, int) ([]AuditEntry, error)
-}
-
-func ListAudit(ctx context.Context, reader AuditReader, actor Actor, limit, offset int) ([]AuditEntry, error) {
-	if err := actor.Require(ReadAudit); err != nil {
-		return nil, err
-	}
-	return reader.AuditEntries(ctx, limit, offset)
 }
