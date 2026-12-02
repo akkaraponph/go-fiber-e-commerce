@@ -1,7 +1,7 @@
 package utils
 
 import (
-	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
+	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
 )
 

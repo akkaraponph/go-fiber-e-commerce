@@ -5,8 +5,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/transactors"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/domain"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -17,9 +18,14 @@ func NewOrderRepository(db *gorm.DB) ports.OrderRepository {
 	return &orderRepository{db: db}
 }
 
+// conn returns the transaction carried by ctx, or the base connection.
+func (r *orderRepository) conn(ctx context.Context) *gorm.DB {
+	return transactors.HelperExtractTx(ctx, r.db).WithContext(ctx)
+}
+
 func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 	m := toModel(o)
-	if err := r.db.WithContext(ctx).Create(m).Error; err != nil {
+	if err := r.conn(ctx).Create(m).Error; err != nil {
 		return err
 	}
 	*o = *m.toDomain()
@@ -28,7 +34,10 @@ func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 
 func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Order, error) {
 	var m OrderModel
-	if err := r.db.WithContext(ctx).First(&m, "id = ?", id).Error; err != nil {
+	err := r.conn(ctx).Preload("Items", func(db *gorm.DB) *gorm.DB {
+		return db.Order("created_at ASC, id")
+	}).First(&m, "id = ?", id).Error
+	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ports.ErrNotFound
 		}
@@ -37,13 +46,15 @@ func (r *orderRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.O
 	return m.toDomain(), nil
 }
 
-func (r *orderRepository) List(ctx context.Context, limit, offset int) (ports.Page[domain.Order], error) {
+func (r *orderRepository) List(ctx context.Context, owner uuid.UUID, limit, offset int) (ports.Page[domain.Order], error) {
+	q := r.conn(ctx).Model(&OrderModel{}).Where("created_by = ?", owner)
 	var total int64
-	if err := r.db.WithContext(ctx).Model(&OrderModel{}).Count(&total).Error; err != nil {
+	if err := q.Count(&total).Error; err != nil {
 		return ports.Page[domain.Order]{}, err
 	}
 	var ms []OrderModel
-	err := r.db.WithContext(ctx).Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&ms).Error
+	err := r.conn(ctx).Preload("Items").Where("created_by = ?", owner).
+		Order("created_at DESC, id").Limit(limit).Offset(offset).Find(&ms).Error
 	if err != nil {
 		return ports.Page[domain.Order]{}, err
 	}
@@ -52,4 +63,16 @@ func (r *orderRepository) List(ctx context.Context, limit, offset int) (ports.Pa
 		out = append(out, *ms[i].toDomain())
 	}
 	return ports.Page[domain.Order]{Items: out, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+func (r *orderRepository) UpdateStatus(ctx context.Context, id uuid.UUID, from, to domain.Status) error {
+	res := r.conn(ctx).Model(&OrderModel{}).
+		Where("id = ? AND status = ?", id, string(from)).Update("status", string(to))
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ports.ErrConflict
+	}
+	return nil
 }

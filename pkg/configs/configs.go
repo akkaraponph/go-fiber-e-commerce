@@ -24,6 +24,9 @@ var (
 	DB_RUN_SEEDER    bool
 	DB_SCHEMA        string
 
+	// DEV_AUTH trusts the X-User-ID header as identity. Development only.
+	DEV_AUTH bool
+
 	SERVER_HTTP_PORT string
 )
 
@@ -49,6 +52,8 @@ func init() {
 	if err != nil {
 		DB_RUN_MIGRATION = false
 	}
+
+	DEV_AUTH, _ = strconv.ParseBool(viper.GetString("DEV_AUTH"))
 
 	DB_RUN_SEEDER, err = strconv.ParseBool(viper.GetString("DB_RUN_SEEDER"))
 	if err != nil {

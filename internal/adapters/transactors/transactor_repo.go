@@ -67,35 +67,11 @@ func (d *TransactorImpl) CommitTransaction(tx *gorm.DB) error {
 // WithinTransaction runs the provided function within a transaction context.
 // The transaction is automatically committed if the function completes successfully, or rolled back if an error occurs.
 func (d *TransactorImpl) WithinTransaction(ctx context.Context, tFunc func(ctx context.Context) error) error {
-	// begin transaction
-	tx, err := d.BeginTransaction()
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", tx.Error)
-	}
-	// Ensure that the transaction is finalized properly
-	defer func() {
-		if r := recover(); r != nil {
-			_ = d.RollbackTransaction(tx)
-			panic(r) // Re-panic after rollback
-		} else if tx.Error != nil {
-			_ = d.RollbackTransaction(tx)
-		} else {
-			if commitErr := tx.Commit().Error; commitErr != nil {
-				_ = d.RollbackTransaction(tx)
-				log.Printf("failed to commit transaction: %v", commitErr)
-				err = commitErr
-			}
-		}
-	}()
-
-	// Run the callback function with the transaction context
-	err = tFunc(InjectTx(ctx, tx))
-	if err != nil {
-		tx.Error = err // Set the error to indicate a rollback is needed
-		return err
-	}
-
-	return nil
+	// gorm's Transaction commits on nil, and rolls back on error or panic. If ctx
+	// already carries a transaction, run inside it (savepoint) so nesting is safe.
+	return HelperExtractTx(ctx, d.db).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return tFunc(InjectTx(ctx, tx))
+	})
 }
 
 // WithTransactionContextTimeout executes a function within a transaction with a specified system context error.

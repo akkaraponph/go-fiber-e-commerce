@@ -3,8 +3,8 @@ package database
 import (
 	"fmt"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/adapters/database/seeders"
-	userDomain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain/core/user"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/database/seeders"
+	userDomain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain/core/user"
 	"gorm.io/gorm"
 )
 

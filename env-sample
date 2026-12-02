@@ -10,3 +10,6 @@ TZ=Asia/Bangkok
 DB_URL=postgres://postgres:test1234!@localhost:5432/order_service?sslmode=disable&search_path=public
 DB_RUN_MIGRATION=true
 DB_RUN_SEEDER=false
+
+# Development only: trust the X-User-ID header as the caller identity until real auth exists.
+DEV_AUTH=false

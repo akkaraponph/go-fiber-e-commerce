@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/service"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/service"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/domain"
 	"github.com/google/uuid"
 )
 
@@ -15,7 +15,9 @@ type fakeRepo struct {
 	byID        map[uuid.UUID]*domain.Order
 	lastLimit   int
 	lastOffset  int
+	lastOwner   uuid.UUID
 	createCalls int
+	updateErr   error
 }
 
 func newFake() *fakeRepo { return &fakeRepo{byID: map[uuid.UUID]*domain.Order{}} }
@@ -28,31 +30,64 @@ func (f *fakeRepo) Create(_ context.Context, o *domain.Order) error {
 }
 func (f *fakeRepo) FindByID(_ context.Context, id uuid.UUID) (*domain.Order, error) {
 	if o, ok := f.byID[id]; ok {
-		return o, nil
+		c := *o
+		return &c, nil
 	}
 	return nil, ports.ErrNotFound
 }
-func (f *fakeRepo) List(_ context.Context, limit, offset int) (ports.Page[domain.Order], error) {
-	f.lastLimit, f.lastOffset = limit, offset
-	return ports.Page[domain.Order]{Total: int64(len(f.byID))}, nil
+func (f *fakeRepo) List(_ context.Context, owner uuid.UUID, limit, offset int) (ports.Page[domain.Order], error) {
+	f.lastOwner, f.lastLimit, f.lastOffset = owner, limit, offset
+	return ports.Page[domain.Order]{}, nil
+}
+func (f *fakeRepo) UpdateStatus(_ context.Context, id uuid.UUID, from, to domain.Status) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	f.byID[id].Status = to
+	return nil
+}
+
+type fakeCarts struct {
+	lines []ports.CartLine
+	err   error
+	calls int
+}
+
+func (f *fakeCarts) CheckoutActiveCart(context.Context, uuid.UUID) ([]ports.CartLine, error) {
+	f.calls++
+	return f.lines, f.err
+}
+
+// fakeTx records whether fn failed, standing in for rollback.
+type fakeTx struct{ rolledBack bool }
+
+func (f *fakeTx) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
+	err := fn(ctx)
+	f.rolledBack = err != nil
+	return err
+}
+
+func svc(repo *fakeRepo, carts *fakeCarts, tx *fakeTx) ports.OrderService {
+	return service.NewOrderService(repo, carts, tx)
 }
 
 func TestCreate(t *testing.T) {
 	user := uuid.New()
 	tests := []struct {
 		name    string
+		actor   uuid.UUID
 		in      ports.CreateOrderInput
 		wantErr error
 	}{
-		{"ok", ports.CreateOrderInput{TotalPrice: 10, CreatedBy: user}, nil},
-		{"zero total ok", ports.CreateOrderInput{TotalPrice: 0, CreatedBy: user}, nil},
-		{"negative total", ports.CreateOrderInput{TotalPrice: -1, CreatedBy: user}, service.ErrInvalidInput},
-		{"nil creator", ports.CreateOrderInput{TotalPrice: 1}, service.ErrInvalidInput},
+		{"ok", user, ports.CreateOrderInput{TotalAmount: 10}, nil},
+		{"zero ok", user, ports.CreateOrderInput{}, nil},
+		{"negative total", user, ports.CreateOrderInput{TotalAmount: -1}, service.ErrInvalidInput},
+		{"nil actor", uuid.Nil, ports.CreateOrderInput{TotalAmount: 1}, service.ErrInvalidInput},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newFake()
-			o, err := service.NewOrderService(repo).Create(context.Background(), tt.in)
+			o, err := svc(repo, &fakeCarts{}, &fakeTx{}).Create(context.Background(), tt.actor, tt.in)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -62,33 +97,117 @@ func TestCreate(t *testing.T) {
 				}
 				return
 			}
-			if o.Status != service.StatusPending || o.ID == uuid.Nil {
-				t.Fatalf("got status=%q id=%v", o.Status, o.ID)
+			if o.Status != domain.StatusPending || o.CreatedBy != tt.actor {
+				t.Fatalf("got status=%q owner=%v", o.Status, o.CreatedBy)
 			}
 		})
 	}
 }
 
-func TestGetByIDNotFound(t *testing.T) {
-	_, err := service.NewOrderService(newFake()).GetByID(context.Background(), uuid.New())
-	if !errors.Is(err, ports.ErrNotFound) {
-		t.Fatalf("err = %v", err)
+func TestOwnershipHidesOtherUsersOrders(t *testing.T) {
+	repo := newFake()
+	owner, other := uuid.New(), uuid.New()
+	s := svc(repo, &fakeCarts{}, &fakeTx{})
+	o, _ := s.Create(context.Background(), owner, ports.CreateOrderInput{TotalAmount: 1})
+	if _, err := s.GetByID(context.Background(), other, o.ID); !errors.Is(err, ports.ErrNotFound) {
+		t.Errorf("get by other user: %v", err)
+	}
+	if _, err := s.Cancel(context.Background(), other, o.ID); !errors.Is(err, ports.ErrNotFound) {
+		t.Errorf("cancel by other user: %v", err)
+	}
+	if repo.byID[o.ID].Status != domain.StatusPending {
+		t.Error("other user's cancel must not change the order")
+	}
+	if _, err := s.GetByID(context.Background(), owner, o.ID); err != nil {
+		t.Errorf("owner get: %v", err)
 	}
 }
 
-func TestListClampsPaging(t *testing.T) {
-	tests := []struct{ limit, offset, wantLimit, wantOffset int }{
-		{0, 0, 20, 0}, {-5, -1, 20, 0}, {101, 3, 20, 3}, {100, 7, 100, 7}, {1, 0, 1, 0},
-	}
-	for _, tt := range tests {
+func TestCancel(t *testing.T) {
+	user := uuid.New()
+	for _, tt := range []struct {
+		from    domain.Status
+		updErr  error
+		wantErr error
+	}{
+		{domain.StatusPending, nil, nil},
+		{domain.StatusPaid, nil, domain.ErrInvalidTransition},
+		{domain.StatusCancelled, nil, domain.ErrInvalidTransition},
+		{domain.StatusPending, ports.ErrConflict, ports.ErrConflict},
+	} {
 		repo := newFake()
-		page, err := service.NewOrderService(repo).List(context.Background(), tt.limit, tt.offset)
+		id := uuid.New()
+		repo.byID[id] = &domain.Order{ID: id, CreatedBy: user, Status: tt.from}
+		repo.updateErr = tt.updErr
+		o, err := svc(repo, &fakeCarts{}, &fakeTx{}).Cancel(context.Background(), user, id)
+		if !errors.Is(err, tt.wantErr) {
+			t.Errorf("%s: err = %v, want %v", tt.from, err, tt.wantErr)
+		}
+		if tt.wantErr == nil && o.Status != domain.StatusCancelled {
+			t.Errorf("%s: status = %s", tt.from, o.Status)
+		}
+	}
+}
+
+func TestCheckout(t *testing.T) {
+	user := uuid.New()
+	p := uuid.New()
+	t.Run("builds order from cart lines", func(t *testing.T) {
+		repo, tx := newFake(), &fakeTx{}
+		carts := &fakeCarts{lines: []ports.CartLine{{ProductID: p, Quantity: 2, UnitPriceMinor: 100}, {ProductID: p, Quantity: 3, UnitPriceMinor: 50}}}
+		o, err := svc(repo, carts, tx).Checkout(context.Background(), user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if repo.lastLimit != tt.wantLimit || repo.lastOffset != tt.wantOffset || page.Limit != tt.wantLimit || page.Offset != tt.wantOffset {
-			t.Errorf("in(%d,%d): repo(%d,%d) page(%d,%d) want (%d,%d)", tt.limit, tt.offset,
-				repo.lastLimit, repo.lastOffset, page.Limit, page.Offset, tt.wantLimit, tt.wantOffset)
+		if o.TotalAmount != 350 || len(o.Items) != 2 || o.CreatedBy != user || tx.rolledBack {
+			t.Fatalf("got %+v rolledBack=%v", o, tx.rolledBack)
+		}
+	})
+	t.Run("empty cart rolls back and creates nothing", func(t *testing.T) {
+		repo, tx := newFake(), &fakeTx{}
+		_, err := svc(repo, &fakeCarts{}, tx).Checkout(context.Background(), user)
+		if !errors.Is(err, ports.ErrEmptyCart) || !tx.rolledBack || repo.createCalls != 0 {
+			t.Fatalf("err=%v rolledBack=%v creates=%d", err, tx.rolledBack, repo.createCalls)
+		}
+	})
+	t.Run("no active cart", func(t *testing.T) {
+		repo := newFake()
+		_, err := svc(repo, &fakeCarts{err: ports.ErrNoActiveCart}, &fakeTx{}).Checkout(context.Background(), user)
+		if !errors.Is(err, ports.ErrNoActiveCart) || repo.createCalls != 0 {
+			t.Fatalf("err=%v", err)
+		}
+	})
+	t.Run("invalid line rolls back", func(t *testing.T) {
+		repo, tx := newFake(), &fakeTx{}
+		_, err := svc(repo, &fakeCarts{lines: []ports.CartLine{{ProductID: p, Quantity: 0, UnitPriceMinor: 1}}}, tx).Checkout(context.Background(), user)
+		if !errors.Is(err, domain.ErrInvalidLine) || !tx.rolledBack || repo.createCalls != 0 {
+			t.Fatalf("err=%v", err)
+		}
+	})
+	t.Run("nil actor", func(t *testing.T) {
+		carts := &fakeCarts{}
+		_, err := svc(newFake(), carts, &fakeTx{}).Checkout(context.Background(), uuid.Nil)
+		if !errors.Is(err, service.ErrInvalidInput) || carts.calls != 0 {
+			t.Fatalf("err=%v", err)
+		}
+	})
+}
+
+func TestListClampsPagingAndScopesToActor(t *testing.T) {
+	tests := []struct{ limit, offset, wantLimit, wantOffset int }{
+		{0, 0, 20, 0}, {-5, -1, 20, 0}, {101, 3, 20, 3}, {100, 7, 100, 7}, {1, 0, 1, 0},
+	}
+	actor := uuid.New()
+	for _, tt := range tests {
+		repo := newFake()
+		page, err := svc(repo, &fakeCarts{}, &fakeTx{}).List(context.Background(), actor, tt.limit, tt.offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if repo.lastOwner != actor || repo.lastLimit != tt.wantLimit || repo.lastOffset != tt.wantOffset ||
+			page.Limit != tt.wantLimit || page.Offset != tt.wantOffset {
+			t.Errorf("in(%d,%d): repo(%v,%d,%d) page(%d,%d)", tt.limit, tt.offset,
+				repo.lastOwner, repo.lastLimit, repo.lastOffset, page.Limit, page.Offset)
 		}
 	}
 }

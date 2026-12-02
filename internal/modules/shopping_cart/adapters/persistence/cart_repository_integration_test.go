@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -47,7 +47,7 @@ func TestAddItemMergesAndIsConcurrencySafe(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			it := &domain.CartItem{CartID: cart.ID, ProductID: pid, Quantity: 1, UnitPrice: 3}
+			it := &domain.CartItem{CartID: cart.ID, ProductID: pid, Quantity: 1, UnitPriceMinor: 3}
 			if err := repo.AddItem(ctx, it); err != nil {
 				t.Error(err)
 			}
@@ -71,5 +71,22 @@ func TestAddItemMissingCart(t *testing.T) {
 	err := repo.AddItem(context.Background(), &domain.CartItem{CartID: uuid.New(), ProductID: uuid.New(), Quantity: 1})
 	if err != ports.ErrNotFound {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAddItemRejectsCompletedCart(t *testing.T) {
+	repo := persistence.NewCartRepository(testDB(t))
+	ctx := context.Background()
+	user := uuid.New()
+	cart := &domain.Cart{UserID: user, Status: domain.StatusActive}
+	if err := repo.Create(ctx, cart); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CheckoutActive(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	err := repo.AddItem(ctx, &domain.CartItem{CartID: cart.ID, ProductID: uuid.New(), Quantity: 1})
+	if err != ports.ErrNotActive {
+		t.Fatalf("err = %v, want ErrNotActive", err)
 	}
 }

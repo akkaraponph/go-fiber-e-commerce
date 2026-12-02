@@ -3,7 +3,7 @@ package domain
 import (
 	"time"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
 )
 
 // LogEntry represents a structured log entry for logging purposes.

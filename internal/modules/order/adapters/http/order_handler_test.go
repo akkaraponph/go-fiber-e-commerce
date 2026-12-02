@@ -4,45 +4,74 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	httpadapter "github.com/billowdev/go-fiber-e-commerce/internal/modules/order/adapters/http"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/service"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
+	httpadapter "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/adapters/http"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/service"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
 
+// stubSvc records the actor each call received and returns canned errors.
 type stubSvc struct {
-	get func(uuid.UUID) (*domain.Order, error)
+	known     uuid.UUID
+	err       error
+	gotActor  uuid.UUID
+	gotLimit  int
+	gotOffset int
 }
 
-func (s stubSvc) Create(_ context.Context, in ports.CreateOrderInput) (*domain.Order, error) {
-	if in.TotalPrice < 0 {
+func (s *stubSvc) Create(_ context.Context, a uuid.UUID, in ports.CreateOrderInput) (*domain.Order, error) {
+	s.gotActor = a
+	if in.TotalAmount < 0 {
 		return nil, service.ErrInvalidInput
 	}
-	return &domain.Order{ID: uuid.New(), TotalPrice: in.TotalPrice, CreatedBy: in.CreatedBy}, nil
+	return &domain.Order{ID: uuid.New(), TotalAmount: in.TotalAmount, CreatedBy: a}, nil
 }
-func (s stubSvc) GetByID(_ context.Context, id uuid.UUID) (*domain.Order, error) { return s.get(id) }
-func (s stubSvc) List(_ context.Context, l, o int) (ports.Page[domain.Order], error) {
-	return ports.Page[domain.Order]{Items: []domain.Order{}, Total: 0, Limit: l, Offset: o}, nil
+func (s *stubSvc) GetByID(_ context.Context, a, id uuid.UUID) (*domain.Order, error) {
+	s.gotActor = a
+	if id != s.known {
+		return nil, ports.ErrNotFound
+	}
+	return &domain.Order{ID: id}, nil
+}
+func (s *stubSvc) List(_ context.Context, a uuid.UUID, l, o int) (ports.Page[domain.Order], error) {
+	s.gotActor, s.gotLimit, s.gotOffset = a, l, o
+	return ports.Page[domain.Order]{Items: []domain.Order{}, Limit: l, Offset: o}, nil
+}
+func (s *stubSvc) Cancel(_ context.Context, a, id uuid.UUID) (*domain.Order, error) {
+	s.gotActor = a
+	return &domain.Order{ID: id, Status: domain.StatusCancelled}, s.err
+}
+func (s *stubSvc) Checkout(_ context.Context, a uuid.UUID) (*domain.Order, error) {
+	s.gotActor = a
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &domain.Order{ID: uuid.New(), CreatedBy: a}, nil
 }
 
 func newApp(svc ports.OrderService) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: configs.ErrorHandler})
-	httpadapter.NewOrderHandler(svc).Register(app.Group("/v1"))
+	v1 := app.Group("/v1")
+	v1.Use(middleware.DevAuth())
+	httpadapter.NewOrderHandler(svc).Register(v1)
 	return app
 }
 
-func do(t *testing.T, app *fiber.App, method, path, body string) (int, string) {
+func do(t *testing.T, app *fiber.App, method, path, body, user string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if user != "" {
+		req.Header.Set("X-User-ID", user)
+	}
 	resp, err := app.Test(req)
 	if err != nil {
 		t.Fatal(err)
@@ -52,28 +81,33 @@ func do(t *testing.T, app *fiber.App, method, path, body string) (int, string) {
 }
 
 func TestOrderHandler(t *testing.T) {
-	id := uuid.New()
-	app := newApp(stubSvc{get: func(g uuid.UUID) (*domain.Order, error) {
-		if g == id {
-			return &domain.Order{ID: id}, nil
-		}
-		return nil, ports.ErrNotFound
-	}})
+	id, user := uuid.New(), uuid.NewString()
 	tests := []struct {
-		name, method, path, body string
-		want                     int
+		name, method, path, body, user string
+		err                            error
+		want                           int
 	}{
-		{"create ok", "POST", "/v1/orders/", `{"total_price":5,"created_by":"` + uuid.NewString() + `"}`, http.StatusCreated},
-		{"create bad json", "POST", "/v1/orders/", `{`, http.StatusBadRequest},
-		{"create invalid input", "POST", "/v1/orders/", `{"total_price":-1}`, http.StatusBadRequest},
-		{"get ok", "GET", "/v1/orders/" + id.String(), "", http.StatusOK},
-		{"get not found", "GET", "/v1/orders/" + uuid.NewString(), "", http.StatusNotFound},
-		{"get bad uuid", "GET", "/v1/orders/nope", "", http.StatusBadRequest},
-		{"list", "GET", "/v1/orders/?limit=5&offset=2", "", http.StatusOK},
+		{"create ok", "POST", "/v1/orders/", `{"total_amount":500}`, user, nil, 201},
+		{"create bad json", "POST", "/v1/orders/", `{`, user, nil, 400},
+		{"create invalid", "POST", "/v1/orders/", `{"total_amount":-1}`, user, nil, 400},
+		{"get ok", "GET", "/v1/orders/" + id.String(), "", user, nil, 200},
+		{"get not found", "GET", "/v1/orders/" + uuid.NewString(), "", user, nil, 404},
+		{"get bad uuid", "GET", "/v1/orders/nope", "", user, nil, 400},
+		{"list", "GET", "/v1/orders/?limit=5&offset=2", "", user, nil, 200},
+		{"cancel ok", "POST", "/v1/orders/" + id.String() + "/cancel", "", user, nil, 200},
+		{"cancel bad transition", "POST", "/v1/orders/" + id.String() + "/cancel", "", user, domain.ErrInvalidTransition, 409},
+		{"cancel conflict", "POST", "/v1/orders/" + id.String() + "/cancel", "", user, ports.ErrConflict, 409},
+		{"checkout ok", "POST", "/v1/orders/checkout", "", user, nil, 201},
+		{"checkout empty cart", "POST", "/v1/orders/checkout", "", user, ports.ErrEmptyCart, 422},
+		{"checkout no cart", "POST", "/v1/orders/checkout", "", user, ports.ErrNoActiveCart, 422},
+		{"unexpected error hidden", "POST", "/v1/orders/checkout", "", user, context.DeadlineExceeded, 500},
+		{"no identity", "GET", "/v1/orders/", "", "", nil, 401},
+		{"malformed identity", "GET", "/v1/orders/", "", "not-a-uuid", nil, 401},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			code, body := do(t, app, tt.method, tt.path, tt.body)
+			svc := &stubSvc{known: id, err: tt.err}
+			code, body := do(t, newApp(svc), tt.method, tt.path, tt.body, tt.user)
 			if code != tt.want {
 				t.Fatalf("status = %d, want %d (body %s)", code, tt.want, body)
 			}
@@ -87,14 +121,29 @@ func TestOrderHandler(t *testing.T) {
 				if err := json.Unmarshal([]byte(body), &e); err != nil || e.Error.Code != code || e.Error.Message == "" {
 					t.Fatalf("error body not in standard shape: %s", body)
 				}
+				if code == 500 && strings.Contains(body, "deadline") {
+					t.Fatalf("internal error leaked: %s", body)
+				}
 			}
 		})
 	}
 }
 
+func TestActorComesFromIdentityNotBody(t *testing.T) {
+	svc := &stubSvc{}
+	me, victim := uuid.New(), uuid.New()
+	body := `{"total_amount":1,"created_by":"` + victim.String() + `","user_id":"` + victim.String() + `"}`
+	if code, b := do(t, newApp(svc), "POST", "/v1/orders/", body, me.String()); code != 201 {
+		t.Fatalf("%d %s", code, b)
+	}
+	if svc.gotActor != me {
+		t.Fatalf("service saw actor %v, want header identity %v", svc.gotActor, me)
+	}
+}
+
 func TestListEchoesPaging(t *testing.T) {
-	app := newApp(stubSvc{})
-	_, body := do(t, app, "GET", "/v1/orders/?limit=5&offset=2", "")
+	svc := &stubSvc{}
+	_, body := do(t, newApp(svc), "GET", "/v1/orders/?limit=5&offset=2", "", uuid.NewString())
 	var p struct{ Limit, Offset int }
 	if err := json.Unmarshal([]byte(body), &p); err != nil || p.Limit != 5 || p.Offset != 2 {
 		t.Fatalf("body = %s", body)

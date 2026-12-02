@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/billowdev/go-fiber-e-commerce/pkg/configs"
+	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
 )

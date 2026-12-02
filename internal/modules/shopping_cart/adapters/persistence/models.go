@@ -3,7 +3,7 @@ package persistence
 import (
 	"time"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -29,16 +29,16 @@ func (CartModel) TableName() string { return TNCart }
 // CartItemModel is the GORM mapping of domain.CartItem. VariantID is NULL when
 // the domain value is uuid.Nil.
 type CartItemModel struct {
-	ID              uuid.UUID `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()"`
-	CartID          uuid.UUID `gorm:"not null;index"`
-	ProductID       uuid.UUID `gorm:"not null"`
-	VariantID       *uuid.UUID
-	Quantity        int     `gorm:"not null"`
-	UnitPrice       float64 `gorm:"not null"`
-	DiscountApplied float64
-	CreatedAt       time.Time      `gorm:"default:CURRENT_TIMESTAMP"`
-	UpdatedAt       time.Time      `gorm:"default:CURRENT_TIMESTAMP"`
-	DeletedAt       gorm.DeletedAt `gorm:"index"`
+	ID             uuid.UUID `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()"`
+	CartID         uuid.UUID `gorm:"not null;index"`
+	ProductID      uuid.UUID `gorm:"not null"`
+	VariantID      *uuid.UUID
+	Quantity       int   `gorm:"not null"`
+	UnitPriceMinor int64 `gorm:"not null"`
+	DiscountMinor  int64
+	CreatedAt      time.Time      `gorm:"default:CURRENT_TIMESTAMP"`
+	UpdatedAt      time.Time      `gorm:"default:CURRENT_TIMESTAMP"`
+	DeletedAt      gorm.DeletedAt `gorm:"index"`
 }
 
 func (CartItemModel) TableName() string { return TNCartItem }
@@ -46,7 +46,7 @@ func (CartItemModel) TableName() string { return TNCartItem }
 func itemToModel(i *domain.CartItem) *CartItemModel {
 	m := &CartItemModel{
 		ID: i.ID, CartID: i.CartID, ProductID: i.ProductID, Quantity: i.Quantity,
-		UnitPrice: i.UnitPrice, DiscountApplied: i.DiscountApplied, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
+		UnitPriceMinor: i.UnitPriceMinor, DiscountMinor: i.DiscountMinor, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
 	}
 	if i.VariantID != uuid.Nil {
 		v := i.VariantID
@@ -58,7 +58,7 @@ func itemToModel(i *domain.CartItem) *CartItemModel {
 func (m *CartItemModel) toDomain() domain.CartItem {
 	i := domain.CartItem{
 		ID: m.ID, CartID: m.CartID, ProductID: m.ProductID, Quantity: m.Quantity,
-		UnitPrice: m.UnitPrice, DiscountApplied: m.DiscountApplied, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
+		UnitPriceMinor: m.UnitPriceMinor, DiscountMinor: m.DiscountMinor, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
 	if m.VariantID != nil {
 		i.VariantID = *m.VariantID

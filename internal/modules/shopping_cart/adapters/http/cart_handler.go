@@ -4,8 +4,9 @@ package http
 import (
 	"errors"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
@@ -15,20 +16,19 @@ type CartHandler struct{ svc ports.CartService }
 func NewCartHandler(svc ports.CartService) *CartHandler { return &CartHandler{svc: svc} }
 
 func (h *CartHandler) Register(r fiber.Router) {
-	g := r.Group("/carts")
+	g := r.Group("/carts", middleware.RequireUser())
 	g.Post("/", h.create)
 	g.Get("/:id", h.get)
 	g.Post("/:id/items", h.addItem)
 }
 
+func actor(c fiber.Ctx) uuid.UUID {
+	id, _ := middleware.UserID(c)
+	return id
+}
+
 func (h *CartHandler) create(c fiber.Ctx) error {
-	var in struct {
-		UserID uuid.UUID `json:"user_id"`
-	}
-	if err := c.Bind().Body(&in); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, err.Error())
-	}
-	cart, err := h.svc.Create(c.Context(), in.UserID)
+	cart, err := h.svc.Create(c.Context(), actor(c))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -40,7 +40,7 @@ func (h *CartHandler) get(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid id")
 	}
-	cart, err := h.svc.GetByID(c.Context(), id)
+	cart, err := h.svc.GetByID(c.Context(), actor(c), id)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -56,7 +56,7 @@ func (h *CartHandler) addItem(c fiber.Ctx) error {
 	if err := c.Bind().Body(&in); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	item, err := h.svc.AddItem(c.Context(), id, in)
+	item, err := h.svc.AddItem(c.Context(), actor(c), id, in)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -69,6 +69,8 @@ func mapErr(err error) error {
 		return fiber.NewError(fiber.StatusNotFound, err.Error())
 	case errors.Is(err, service.ErrInvalidInput):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, ports.ErrNotActive):
+		return fiber.NewError(fiber.StatusConflict, err.Error())
 	default:
 		return err
 	}

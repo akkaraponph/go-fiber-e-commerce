@@ -5,8 +5,10 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/ports"
-	"github.com/billowdev/go-fiber-e-commerce/internal/modules/order/application/service"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/ports"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/service"
+	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/domain"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
@@ -16,10 +18,25 @@ type OrderHandler struct{ svc ports.OrderService }
 func NewOrderHandler(svc ports.OrderService) *OrderHandler { return &OrderHandler{svc: svc} }
 
 func (h *OrderHandler) Register(r fiber.Router) {
-	g := r.Group("/orders")
+	g := r.Group("/orders", middleware.RequireUser())
 	g.Post("/", h.create)
 	g.Get("/", h.list)
+	g.Post("/checkout", h.checkout)
 	g.Get("/:id", h.get)
+	g.Post("/:id/cancel", h.cancel)
+}
+
+func actor(c fiber.Ctx) uuid.UUID {
+	id, _ := middleware.UserID(c)
+	return id
+}
+
+func orderID(c fiber.Ctx) (uuid.UUID, error) {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return uuid.Nil, fiber.NewError(fiber.StatusBadRequest, "invalid id")
+	}
+	return id, nil
 }
 
 func (h *OrderHandler) create(c fiber.Ctx) error {
@@ -27,7 +44,15 @@ func (h *OrderHandler) create(c fiber.Ctx) error {
 	if err := c.Bind().Body(&in); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	o, err := h.svc.Create(c.Context(), in)
+	o, err := h.svc.Create(c.Context(), actor(c), in)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.Status(fiber.StatusCreated).JSON(o)
+}
+
+func (h *OrderHandler) checkout(c fiber.Ctx) error {
+	o, err := h.svc.Checkout(c.Context(), actor(c))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -35,11 +60,23 @@ func (h *OrderHandler) create(c fiber.Ctx) error {
 }
 
 func (h *OrderHandler) get(c fiber.Ctx) error {
-	id, err := uuid.Parse(c.Params("id"))
+	id, err := orderID(c)
 	if err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid id")
+		return err
 	}
-	o, err := h.svc.GetByID(c.Context(), id)
+	o, err := h.svc.GetByID(c.Context(), actor(c), id)
+	if err != nil {
+		return mapErr(err)
+	}
+	return c.JSON(o)
+}
+
+func (h *OrderHandler) cancel(c fiber.Ctx) error {
+	id, err := orderID(c)
+	if err != nil {
+		return err
+	}
+	o, err := h.svc.Cancel(c.Context(), actor(c), id)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -49,7 +86,7 @@ func (h *OrderHandler) get(c fiber.Ctx) error {
 func (h *OrderHandler) list(c fiber.Ctx) error {
 	limit, _ := strconv.Atoi(c.Query("limit", "20"))
 	offset, _ := strconv.Atoi(c.Query("offset", "0"))
-	page, err := h.svc.List(c.Context(), limit, offset)
+	page, err := h.svc.List(c.Context(), actor(c), limit, offset)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -60,8 +97,12 @@ func mapErr(err error) error {
 	switch {
 	case errors.Is(err, ports.ErrNotFound):
 		return fiber.NewError(fiber.StatusNotFound, err.Error())
-	case errors.Is(err, service.ErrInvalidInput):
+	case errors.Is(err, service.ErrInvalidInput), errors.Is(err, domain.ErrInvalidLine):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, domain.ErrInvalidTransition), errors.Is(err, ports.ErrConflict):
+		return fiber.NewError(fiber.StatusConflict, err.Error())
+	case errors.Is(err, ports.ErrEmptyCart), errors.Is(err, ports.ErrNoActiveCart):
+		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
 	default:
 		return err
 	}

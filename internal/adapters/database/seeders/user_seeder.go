@@ -3,9 +3,9 @@ package seeders
 import (
 	"time"
 
-	domain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	userDomain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain/core/user"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/argon2id"
+	domain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
+	userDomain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain/core/user"
+	"github.com/akkaraponph/go-fiber-e-commerce/pkg/argon2id"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )

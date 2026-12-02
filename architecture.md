@@ -18,7 +18,20 @@ Each module under `internal/modules/<name>` follows the same hexagonal layout:
     persistence/            # GORM driven adapter
 ```
 
-Order (`/v1/orders`) and shopping cart (`/v1/carts`) have a minimal create/get(/list/add-item) slice registered from `internal/adapters/app`. Domain structs are plain Go types; GORM models and mappers live in each module's `adapters/persistence`, and the migration list uses those models. Errors are rendered as `{"error":{"code","message"}}` by `configs.ErrorHandler`. Repository integration tests run when `TEST_DB_URL` points at a disposable Postgres.
+Routes (all under `/v1`, all require an identity):
+
+- Orders: `POST /orders`, `GET /orders`, `GET /orders/:id`, `POST /orders/:id/cancel`, `POST /orders/checkout`.
+- Carts: `POST /carts`, `GET /carts/:id`, `POST /carts/:id/items`.
+
+Conventions:
+
+- **Identity:** handlers take the caller from `middleware.UserID`, never from the request body; resources owned by someone else answer 404. Real authentication does not exist yet: with `DEV_AUTH=true` the `X-User-ID` header is trusted (development only); otherwise every route answers 401.
+- **Money:** integer minor units (`*_minor`, `total_amount`).
+- **Order status:** `pending -> paid | cancelled`, `paid -> shipped -> delivered`; invalid moves answer 409 (`domain.Order.Transition`).
+- **Cross-module call:** checkout uses the cart module's public contract `shopping_cart/api` (`Checkout`), adapted by `order/adapters/cartclient`. Order never imports cart domain or adapters. Both modules' repositories join the transaction carried in `ctx` (`internal/adapters/transactors`), so cart completion and order creation commit or roll back together.
+- **Domain:** plain Go types; GORM models and mappers live in each module's `adapters/persistence`, and the migration list uses those models.
+- **Errors:** rendered as `{"error":{"code","message"}}` by `configs.ErrorHandler`.
+- **Tests:** repository and end-to-end tests run when `TEST_DB_URL` points at a disposable Postgres.
 
 ## Runtime shape
 

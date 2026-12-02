@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  billowdev-go-fiber-e-commerce:
+  akkaraponph-go-fiber-e-commerce:
     build:
       context: .
       dockerfile: Dockerfile
