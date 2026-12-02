@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
-	"gorm.io/driver/postgres"
+	pgdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-func NewDatabase() (*gorm.DB, error) {
+func NewDatabase(steps ...Migrator) (*gorm.DB, error) {
 	if configs.DB_URL == "" {
 		return nil, errors.New("DB_URL is required")
 	}
@@ -20,7 +20,7 @@ func NewDatabase() (*gorm.DB, error) {
 	if configs.APP_DEBUG_MODE {
 		level = logger.Info
 	}
-	db, err := gorm.Open(postgres.Open(configs.DB_URL), &gorm.Config{Logger: logger.New(
+	db, err := gorm.Open(pgdriver.Open(configs.DB_URL), &gorm.Config{Logger: logger.New(
 		log.New(os.Stderr, "", log.LstdFlags),
 		logger.Config{LogLevel: level, ParameterizedQueries: true, SlowThreshold: 200 * time.Millisecond},
 	)})
@@ -28,7 +28,7 @@ func NewDatabase() (*gorm.DB, error) {
 		return nil, err
 	}
 	if configs.DB_RUN_MIGRATION {
-		if err := RunMigrations(db); err != nil {
+		if err := RunMigrations(db, steps...); err != nil {
 			if conn, e := db.DB(); e == nil {
 				_ = conn.Close()
 			}

@@ -1,11 +1,11 @@
-package repository
+package postgres
 
 import (
 	"context"
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
 	"gorm.io/gorm"
 )
 
@@ -13,20 +13,17 @@ type txKey struct{}
 
 type Store struct{ DB *gorm.DB }
 
+// WithTx returns a child context carrying tx for Store.Conn calls.
+func WithTx(ctx context.Context, tx *gorm.DB) context.Context {
+	return context.WithValue(ctx, txKey{}, tx)
+}
+
 // Conn returns the active transaction carried by ctx, or the base DB connection.
 func (s Store) Conn(ctx context.Context) *gorm.DB {
 	if tx, ok := ctx.Value(txKey{}).(*gorm.DB); ok && tx != nil {
 		return tx.WithContext(ctx)
 	}
 	return s.DB.WithContext(ctx)
-}
-
-// WithinTransaction runs fn inside a database transaction carried in ctx.
-// Nested calls join the active transaction via GORM savepoints.
-func (s Store) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
-	return s.Conn(ctx).Transaction(func(tx *gorm.DB) error {
-		return fn(context.WithValue(ctx, txKey{}, tx))
-	})
 }
 
 func Error(err error) error {
@@ -75,13 +72,4 @@ func (s Store) Change(ctx context.Context, query string, args ...any) error {
 		return commerce.ErrMissing
 	}
 	return nil
-}
-
-func (s Store) WriteAudit(ctx context.Context, e commerce.AuditEvent) error {
-	return s.Exec(ctx, `INSERT INTO change_logs (entity_type, entity_id, action, user_id, description)
-		VALUES (?,?,?,?,?)`, e.EntityType, e.EntityID, e.Action, e.UserID, e.Description)
-}
-
-func (s Store) AuditEntries(ctx context.Context, limit, offset int) ([]commerce.AuditEntry, error) {
-	return Many[commerce.AuditEntry](s, ctx, `SELECT * FROM change_logs ORDER BY timestamp DESC,id LIMIT ? OFFSET ?`, limit, offset)
 }
