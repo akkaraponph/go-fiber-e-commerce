@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
 )
 
 func TestAuditRecorderAcrossModules(t *testing.T) {

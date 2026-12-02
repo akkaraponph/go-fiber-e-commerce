@@ -16,14 +16,16 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/database"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
-	"gorm.io/driver/postgres"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/server"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/adapter/repository"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres/transactor"
+	pgdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -39,7 +41,7 @@ func databaseForTest(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	open := func(dsn string) *gorm.DB {
-		db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+		db, err := gorm.Open(pgdriver.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,21 +123,22 @@ func setup(t *testing.T) (*gorm.DB, *accounts.Module, client) {
 	t.Helper()
 	db := databaseForTest(t)
 	for i := 0; i < 2; i++ {
-		if err := database.RunMigrations(db); err != nil {
+		if err := database.RunMigrations(db, app.Migrations()...); err != nil {
 			t.Fatalf("migration %d: %v", i+1, err)
 		}
 	}
-	identity, err := accounts.New(db, accounts.Options{})
+	infra := app.NewInfra(db)
+	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = identity.Service.BootstrapAdmin(context.Background(), ports.Registration{
+	err = identity.Service.BootstrapAdmin(context.Background(), port.Registration{
 		Email: "admin@example.test", Username: "admin", Password: testPassword})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fiberApp := fiber.New(fiber.Config{ErrorHandler: configs.ErrorHandler})
-	app.Register(fiberApp, db, identity)
+	fiberApp := fiber.New(fiber.Config{ErrorHandler: server.ErrorHandler})
+	app.Register(fiberApp, infra, identity)
 	return db, identity, client{app: fiberApp}
 }
 
@@ -256,7 +259,7 @@ func TestStorefrontLifecycle(t *testing.T) {
 	response[requestData](t, admin, "PUT", "/v1/admin/users/"+a.ID.String()+"/role", requestData{"role_id": "seller"}, 204)
 	response[requestData](t, buyer, "POST", "/v1/categories", requestData{"name": "Seller category"}, 201)
 
-	if err := database.RunMigrations(db); err != nil {
+	if err := database.RunMigrations(db, app.Migrations()...); err != nil {
 		t.Fatalf("migrate populated database: %v", err)
 	}
 }
@@ -368,7 +371,8 @@ func TestOAuthStateAndTokenPersistence(t *testing.T) {
 	ctx := context.Background()
 	a, _ := createUser(t, anon, "buyer")
 	other, _ := createUser(t, anon, "other")
-	repo := repository.OAuth{Store: repository.Store{DB: db}, ClientID: "test-client", Key: bytes.Repeat([]byte{7}, 32)}
+	store := postgres.Store{DB: db}
+	repo := repository.OAuth{Store: store, Tx: transactor.Store{Store: store}, ClientID: "test-client", Key: bytes.Repeat([]byte{7}, 32)}
 	if err := repo.SaveState(ctx, "state", domain.OAuthState{UserID: &a.ID, Verifier: "verifier", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
