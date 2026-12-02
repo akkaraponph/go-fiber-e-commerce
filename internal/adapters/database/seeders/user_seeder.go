@@ -3,10 +3,10 @@ package seeders
 import (
 	"time"
 
-	domain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
-	userDomain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain/core/user"
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/argon2id"
 	"github.com/google/uuid"
+	domain "github.com/refactorroom/go-fiber-e-commerce/internal/core/domain"
+	userDomain "github.com/refactorroom/go-fiber-e-commerce/internal/core/domain/core/user"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/argon2id"
 	"gorm.io/gorm"
 )
 

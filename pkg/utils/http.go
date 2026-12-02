@@ -1,8 +1,8 @@
 package utils
 
 import (
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 )
 
 type APIResponse struct {

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/api"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 )
 
 var ErrInvalidInput = errors.New("invalid cart input")

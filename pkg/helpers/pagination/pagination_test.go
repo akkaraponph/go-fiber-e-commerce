@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 func get(t *testing.T, app *fiber.App, target string) string {
@@ -20,6 +22,38 @@ func get(t *testing.T, app *fiber.App, target string) string {
 	}
 	b, _ := io.ReadAll(resp.Body)
 	return string(b)
+}
+
+func TestSortExpressionsAreSafeInGeneratedSQL(t *testing.T) {
+	db, err := gorm.Open(postgres.New(postgres.Config{DSN: "host=localhost user=test dbname=test"}), &gorm.Config{DryRun: true, DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		sort, order, want string
+	}{
+		{"created_at", "asc", "created_at ASC"},
+		{"updated_at desc", "", "updated_at DESC"},
+		{"unknown", "ASC", "id DESC"},
+		{"id; DROP TABLE users;--", "ASC", "id DESC"},
+		{"id", "DESC; DROP TABLE users", "id DESC"},
+		{"id DESC, pg_sleep(1)", "", "id DESC"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.sort+"/"+tc.order, func(t *testing.T) {
+			p := PaginationParams[struct{}]{Sort: tc.sort, Order: tc.order}
+			query := db.Table("items").Order(p.GetSort()).Find(&[]struct{}{})
+			if query.Error != nil {
+				t.Fatal(query.Error)
+			}
+			if got := query.Statement.SQL.String(); got != "SELECT * FROM \"items\" ORDER BY "+tc.want {
+				t.Fatalf("unexpected SQL: %s", got)
+			}
+		})
+	}
+	if got := NewOrderBy(SortParams{Sort: "unknown", Order: "ASC", DefaultOrderBy: "id; SELECT 1"}); got != "id DESC" {
+		t.Fatalf("unsafe default: %q", got)
+	}
 }
 
 func TestParamsBaseline(t *testing.T) {

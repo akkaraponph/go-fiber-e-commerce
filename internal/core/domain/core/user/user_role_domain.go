@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/domain"
 )
 
 type UserRole struct {

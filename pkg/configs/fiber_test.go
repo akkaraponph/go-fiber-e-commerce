@@ -92,7 +92,7 @@ func TestUnmatchedRoute(t *testing.T) {
 
 func TestBodyLimitBoundary(t *testing.T) {
 	app := newTestApp()
-	const limit = 200 * 1024 * 1024
+	const limit = 1024 * 1024
 	cases := []struct {
 		name string
 		size int

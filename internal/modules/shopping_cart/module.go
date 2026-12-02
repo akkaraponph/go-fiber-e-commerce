@@ -4,11 +4,11 @@
 package shoppingcart
 
 import (
-	httpadapter "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/http"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/api"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 	"github.com/gofiber/fiber/v3"
+	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/http"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 	"gorm.io/gorm"
 )
 

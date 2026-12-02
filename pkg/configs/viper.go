@@ -37,6 +37,8 @@ func findConfigFile() (string, error) {
 }
 
 func NewViperConfig() error {
+	viper.AutomaticEnv()
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	// Find the configuration file
 	configPath, err := findConfigFile()
 	if err != nil {
@@ -44,8 +46,6 @@ func NewViperConfig() error {
 	}
 	// Set the config file
 	viper.SetConfigFile(configPath)
-	viper.AutomaticEnv()
-	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	// Read the config file
 	if err := viper.ReadInConfig(); err != nil {
 		return err

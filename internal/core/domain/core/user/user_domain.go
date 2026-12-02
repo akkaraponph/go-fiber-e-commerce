@@ -3,7 +3,7 @@ package domain
 import (
 	"time"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/domain"
 )
 
 type USER_STATUS string
@@ -23,11 +23,11 @@ type User struct {
 	PhoneNumber      string      `json:"phone_number" validate:"required,max=50" gorm:"size:50"`
 	Email            string      `json:"email" validate:"required,max=150" gorm:"size:50"`
 	Username         string      `json:"username" validate:"required,max=255" gorm:"size:255"`
-	Password         string      `json:"password"`
+	Password         string      `json:"-"`
 	Status           USER_STATUS `json:"status" validate:"required,max=50" gorm:"size:50"`
 	LastLogin        time.Time   `json:"last_login"`
 	TwoFactorEnabled bool        `json:"two_factor_enabled"`
-	TwoFactorSecret  string      `json:"two_factor_secret"`
+	TwoFactorSecret  string      `json:"-"`
 	CreatedByID      string      `json:"created_by_id"`
 }
 

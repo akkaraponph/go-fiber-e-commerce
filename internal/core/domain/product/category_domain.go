@@ -3,8 +3,8 @@ package domain
 import (
 	"time"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/domain"
 	"gorm.io/gorm"
 )
 

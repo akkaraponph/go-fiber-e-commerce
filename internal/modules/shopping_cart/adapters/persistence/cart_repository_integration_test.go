@@ -6,10 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )

@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
-	httpadapter "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/http"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/api"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
+	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/http"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 )
 
 type stubSvc struct {

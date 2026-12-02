@@ -1,7 +1,7 @@
 package database
 
 import (
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"

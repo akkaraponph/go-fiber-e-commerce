@@ -1,9 +1,9 @@
 package database
 
 import (
-	userDomain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain/core/user"
-	orderPersistence "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
-	cartPersistence "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
+	userDomain "github.com/refactorroom/go-fiber-e-commerce/internal/core/domain/core/user"
+	orderPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
+	cartPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
 	"gorm.io/gorm"
 )
 

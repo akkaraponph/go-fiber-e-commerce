@@ -27,7 +27,7 @@ func NewFiberHttpServiceParams() *FiberHttpServiceParams {
 
 func NewFiberHTTPService(params *FiberHttpServiceParams) *fiber.App {
 	app := fiber.New(fiber.Config{
-		BodyLimit:    200 * 1024 * 1024,
+		BodyLimit:    1024 * 1024,
 		ErrorHandler: ErrorHandler,
 	})
 	app.Use(logger.New())

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"gorm.io/gorm"
 )
 
@@ -212,24 +212,9 @@ func (p *PaginationParams[FilterType]) GetPage() int {
 	return p.Page
 }
 
-// GetSort returns the sorting order for the pagination parameters.
-//
-// This method provides the sorting criteria used when querying data. If no specific sorting
-// order has been set in the `PaginationParams`, it defaults to sorting by "Id" in descending
-// order.
-//
-// Returns:
-//   - string - The sorting order for the query. If `p.Sort` is empty, returns "Id desc" as the default
-//     sorting order; otherwise, returns the value of `p.Sort`.
-//
-// Note:
-//   - The default sorting order is "Id desc". If a different sorting order is required, ensure
-//     that `p.Sort` is set appropriately before calling this method.
+// GetSort returns an allowlisted sorting expression, defaulting to id DESC.
 func (p *PaginationParams[FilterType]) GetSort() string {
-	if p.Sort == "" {
-		return "id DESC"
-	}
-	return p.Sort
+	return NewOrderBy(SortParams{Sort: p.Sort, Order: p.Order})
 }
 
 // GetAPIEndpoint constructs the full API endpoint URL based on the current request context.

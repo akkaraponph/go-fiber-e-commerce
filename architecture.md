@@ -25,7 +25,7 @@ Routes (all under `/v1`, all require an identity):
 
 Conventions:
 
-- **Identity:** handlers take the caller from `middleware.UserID`, never from the request body; resources owned by someone else answer 404. Real authentication does not exist yet: with `DEV_AUTH=true` the `X-User-ID` header is trusted (development only); otherwise every route answers 401.
+- **Identity:** handlers take the caller from `middleware.UserID`, never from the request body; resources owned by someone else answer 404. Real authentication does not exist yet: with `APP_ENV=development` and `DEV_AUTH=true` the `X-User-ID` header is trusted; otherwise protected routes answer 401. Development mode must be isolated from untrusted clients.
 - **Money:** integer minor units (`*_minor`, `total_amount`).
 - **Order status:** `pending -> paid | cancelled`, `paid -> shipped -> delivered`; invalid moves answer 409 (`domain.Order.Transition`).
 - **Cross-module call:** checkout uses the cart module's public contract `shopping_cart/api` (`Checkout`), adapted by `order/adapters/cartclient`. Order never imports cart domain or adapters. Both modules' repositories join the transaction carried in `ctx` (`internal/adapters/transactors`), so cart completion and order creation commit or roll back together.

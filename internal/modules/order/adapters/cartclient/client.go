@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order/application/ports"
-	cartapi "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/api"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
+	cartapi "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
 )
 
 type client struct{ carts cartapi.Checkout }

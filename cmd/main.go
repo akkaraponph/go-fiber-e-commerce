@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/app"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/database"
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/database"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 )
 
 func main() {

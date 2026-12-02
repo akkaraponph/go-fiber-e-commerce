@@ -3,12 +3,23 @@ package pagination
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"gorm.io/gorm"
 )
 
 type filterKey struct{}
+
+var sqlIdentifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$`)
+
+func validateIdentifier(query *gorm.DB, name string) bool {
+	if !sqlIdentifier.MatchString(name) {
+		query.AddError(fmt.Errorf("invalid SQL identifier"))
+		return false
+	}
+	return true
+}
 
 // SetFilters sets filters in the context
 func SetFilters[T interface{}](ctx context.Context, filters PaginationParams[T]) context.Context {
@@ -36,6 +47,9 @@ func GetFilters[T interface{}](ctx context.Context) PaginationParams[T] {
 //   - *gorm.DB: A pointer to the modified gorm.DB instance.
 func AddWhereClauseIfNotEmpty(query *gorm.DB, columnName string, filterValue string, filterType string) *gorm.DB {
 	if filterValue != "" {
+		if !validateIdentifier(query, columnName) {
+			return query
+		}
 		switch filterType {
 		case "exact":
 			return query.Where(fmt.Sprintf("%s = ?", columnName), filterValue)
@@ -61,14 +75,19 @@ func AddWhereClauseIfNotEmpty(query *gorm.DB, columnName string, filterValue str
 // Returns:
 //   - *gorm.DB: A pointer to the modified gorm.DB instance.
 func ApplyFilter(query *gorm.DB, column string, value interface{}, filterType string) *gorm.DB {
+	text, ok := value.(string)
+	if !ok {
+		query.AddError(fmt.Errorf("filter value must be a string"))
+		return query
+	}
 	if filterType == "" {
 		filterType = "contains"
 	}
 	switch filterType {
 	case "contains":
-		return AddWhereClauseIfNotEmpty(query, column, value.(string), "like")
+		return AddWhereClauseIfNotEmpty(query, column, text, "like")
 	case "exact":
-		return AddWhereClauseIfNotEmpty(query, column, value.(string), "exact")
+		return AddWhereClauseIfNotEmpty(query, column, text, "exact")
 	default:
 		return query
 	}
@@ -85,6 +104,9 @@ func ApplyFilter(query *gorm.DB, column string, value interface{}, filterType st
 //   - *gorm.DB: A pointer to the modified gorm.DB instance.
 func ApplyCommaFilter(query *gorm.DB, columnName, filterValue string) *gorm.DB {
 	if filterValue != "" {
+		if !validateIdentifier(query, columnName) {
+			return query
+		}
 		filterVals := strings.Split(filterValue, ",")
 		if len(filterVals) != 0 {
 			// Trim spaces from each element in the slice
@@ -103,7 +125,8 @@ func ApplyCommaFilter(query *gorm.DB, columnName, filterValue string) *gorm.DB {
 	return query
 }
 
-// ApplyCommaFilterWithJoin applies filtering to the query with a JOIN condition for comma-separated values.
+// ApplyCommaFilterWithJoin rejects raw join expressions. Build a trusted join on
+// the query before applying ApplyCommaFilter instead.
 //
 // Parameters:
 //   - query: A pointer to the gorm.DB instance.
@@ -116,21 +139,7 @@ func ApplyCommaFilter(query *gorm.DB, columnName, filterValue string) *gorm.DB {
 //   - *gorm.DB: A pointer to the modified gorm.DB instance.
 func ApplyCommaFilterWithJoin(query *gorm.DB, joinTable, joinCondition, columnName, filterValue string) *gorm.DB {
 	if filterValue != "" {
-		filterVals := strings.Split(filterValue, ",")
-		if len(filterVals) != 0 {
-			// Trim spaces from each element in the slice
-			for i, val := range filterVals {
-				filterVals[i] = strings.TrimSpace(val)
-			}
-			if filterVals[0] != "" {
-				// Use raw SQL to apply filter with join condition
-				query = query.Joins(joinTable).Where(joinCondition+" IN (?)", filterVals)
-			} else {
-				query = query.Joins(joinTable).Where(joinCondition+" LIKE ?", "%"+filterValue+"%")
-			}
-		} else {
-			query = query.Joins(joinTable).Where(joinCondition+" LIKE ?", "%"+filterValue+"%")
-		}
+		query.AddError(fmt.Errorf("raw join filters are unsupported; construct the join with trusted query definitions"))
 	}
 	return query
 }
@@ -208,6 +217,12 @@ func ApplyDatetimeFilters(query *gorm.DB, filter CommonTimeFilters) *gorm.DB {
 // Returns:
 //   - *gorm.DB: A pointer to the modified gorm.DB instance.
 func ApplyDatetimePreloadFilters(query *gorm.DB, filter CommonTimeFilters, preloadKey string) *gorm.DB {
+	if !validateIdentifier(query, preloadKey) || strings.Contains(preloadKey, ".") {
+		if query.Error == nil {
+			query.AddError(fmt.Errorf("invalid preload identifier"))
+		}
+		return query
+	}
 	switch filter.DateField {
 	case "created_at":
 		query = filterDateRange(fmt.Sprintf("%s.created_at", preloadKey), filter, query)

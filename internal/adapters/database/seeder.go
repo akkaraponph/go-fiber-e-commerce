@@ -1,19 +1,16 @@
 package database
 
 import (
-	"fmt"
-
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/database/seeders"
-	userDomain "github.com/akkaraponph/go-fiber-e-commerce/internal/core/domain/core/user"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/database/seeders"
 	"gorm.io/gorm"
 )
 
-func helperDeleteInfo(db *gorm.DB, table string) error {
-	err := db.Exec(fmt.Sprintf("DELETE FROM %s", table)).Error
+func helperDeleteInfo(db *gorm.DB) error {
+	err := db.Exec("DELETE FROM users").Error
 	if err != nil {
 		return err
 	}
-	_ = db.Exec(fmt.Sprintf("SELECT setval('%s_id_seq', 1, false)", table)).Error
+	_ = db.Exec("SELECT setval(?, 1, false)", "users_id_seq").Error
 	return nil
 }
 
@@ -23,7 +20,7 @@ func RunSeeds(db *gorm.DB) {
 }
 
 func resetSeeder(db *gorm.DB) error {
-	if err := helperDeleteInfo(db, userDomain.TNUser); err != nil {
+	if err := helperDeleteInfo(db); err != nil {
 		return err
 	}
 	return nil

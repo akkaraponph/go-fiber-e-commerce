@@ -1,4 +1,4 @@
-module github.com/akkaraponph/go-fiber-e-commerce
+module github.com/refactorroom/go-fiber-e-commerce
 
 go 1.27.4
 

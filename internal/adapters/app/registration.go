@@ -1,12 +1,12 @@
 package app
 
 import (
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/routers"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/order"
-	shoppingcart "github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart"
-	"github.com/akkaraponph/go-fiber-e-commerce/pkg/configs"
 	"github.com/gofiber/fiber/v3"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/routers"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order"
+	shoppingcart "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart"
+	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +17,7 @@ func AppContainer(app *fiber.App, db *gorm.DB) *fiber.App {
 
 	// Until real authentication exists, module routes answer 401 unless
 	// DEV_AUTH=true, which trusts the X-User-ID header (development only).
-	if configs.DEV_AUTH {
+	if configs.DEV_AUTH && configs.APP_ENV == "development" {
 		v1.Use(middleware.DevAuth())
 	}
 

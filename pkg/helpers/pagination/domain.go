@@ -1,9 +1,6 @@
 package pagination
 
-import (
-	"fmt"
-	"strings"
-)
+import "strings"
 
 type PaginationBatchProcessingResponse[T any] struct {
 	Links      PaginationLinks `json:"links"`
@@ -45,22 +42,40 @@ type SortParams struct {
 	DefaultOrderBy string // Default
 }
 
-// NewOrderBy constructs the ORDER BY clause based on sorting parameters
-func NewOrderBy(params SortParams) string {
-	// DefaultOrderBy represents the default ORDER BY clause
-	// Validate and sanitize sorting parameters
-	sortField := strings.TrimSpace(params.Sort)
-	sortOrder := strings.ToUpper(strings.TrimSpace(params.Order))
-
-	// Construct the ORDER BY clause based on parameters
-	if sortField != "" {
-		if sortOrder == "ASC" || sortOrder == "DESC" {
-			return fmt.Sprintf("%s %s", sortField, sortOrder)
-		}
+// sortExpression maps public sort keys to fixed database columns.
+// Add keys here only when their columns are safe for the intended query.
+func sortExpression(sort, order string) (string, bool) {
+	fields := strings.Fields(sort)
+	if len(fields) == 0 || len(fields) > 2 || (len(fields) == 2 && order != "") {
+		return "", false
 	}
+	columns := map[string]string{"id": "id", "created_at": "created_at", "updated_at": "updated_at"}
+	column, ok := columns[fields[0]]
+	if !ok {
+		return "", false
+	}
+	if len(fields) == 2 {
+		order = fields[1]
+	}
+	if order == "" {
+		order = "DESC"
+	}
+	order = strings.ToUpper(strings.TrimSpace(order))
+	if order != "ASC" && order != "DESC" {
+		return "", false
+	}
+	return column + " " + order, true
+}
 
-	// If sorting parameters are invalid or not provided, fallback to default order
-	return params.DefaultOrderBy
+// NewOrderBy returns an allowlisted order or a validated default.
+func NewOrderBy(params SortParams) string {
+	if order, ok := sortExpression(params.Sort, params.Order); ok {
+		return order
+	}
+	if order, ok := sortExpression(params.DefaultOrderBy, ""); ok {
+		return order
+	}
+	return "id DESC"
 }
 
 type PaginationResponseSwagger[T any] struct {

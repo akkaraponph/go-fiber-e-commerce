@@ -4,11 +4,11 @@ package http
 import (
 	"errors"
 
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
-	"github.com/akkaraponph/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/application/service"
 )
 
 type CartHandler struct{ svc ports.CartService }
