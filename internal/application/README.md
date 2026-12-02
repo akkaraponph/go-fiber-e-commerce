@@ -1,15 +1,20 @@
 # Application: shared commerce kernel
 
-`internal/application` holds only the contracts and behavior shared by every bounded context. Each
-module under `internal/modules` owns its own domain, ports, services and adapters.
+`internal/application` holds the shared commerce kernel and the accounts domain, ports and services.
+Other bounded contexts under `internal/modules` own their own domain, ports, services and adapters.
 
 - `domain/commerce`: error sentinels, permission constants, `Actor`, `AuditEvent`, `AuditEntry`.
   Defined once and used by every module and by the HTTP and GraphQL error mappings.
 - `ports/commerce`: `Transactor`, `Auditor`, `AuditWriter`, `AuditReader`.
 - `services/commerce`: `AuditRecorder` and `ListAudit`.
+- `domain/accounts`, `ports/accounts`, `services/accounts`: account types, inbound/outbound contracts
+  and account use-case services. They depend on the shared commerce kernel and stay free of I/O,
+  framework and database packages.
 
-Dependencies point inward: ports import domain, services import ports and domain, and nothing here
-imports a module or an adapter (enforced by `internal/architecture_test.go`).
+Dependencies point inward: ports import domain, services import ports and domain. Nothing here imports
+a module, adapter, platform package, Fiber, GORM, or database driver (enforced by
+`internal/architecture_test.go`). The accounts adapters and composition root are in
+`internal/adapters/accounts`.
 
 ## Wiring
 
