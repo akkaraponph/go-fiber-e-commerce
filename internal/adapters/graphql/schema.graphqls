@@ -6,3 +6,16 @@ type Product {
   name: String!
   basePriceMinor: String!
 }
+
+type Mutation {
+  "Check out the authenticated buyer's active cart for pickup."
+  checkout(couponCode: String): CheckoutOrder!
+}
+
+type CheckoutOrder {
+  id: ID!
+  status: String!
+  subtotalMinor: String!
+  discountMinor: String!
+  totalMinor: String!
+}

@@ -3,6 +3,7 @@ package app_test
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGraphQLCatalogAndRESTCompatibility(t *testing.T) {
@@ -56,4 +57,67 @@ func TestGraphQLDatabaseFailureIsMasked(t *testing.T) {
 	if item["message"] != "internal server error" || ext["code"] != "INTERNAL" {
 		t.Fatalf("unsafe error: %v", item)
 	}
+}
+
+type checkoutGraphQLResponse struct {
+	Data struct {
+		Checkout *struct {
+			ID            string
+			Status        string
+			SubtotalMinor string
+			DiscountMinor string
+			TotalMinor    string
+		}
+	}
+	Errors []struct {
+		Message    string
+		Extensions struct{ Code string }
+	}
+}
+
+const checkoutMutation = `mutation($coupon: String) { checkout(couponCode: $coupon) { id status subtotalMinor discountMinor totalMinor } }`
+
+func assertGraphQLCheckoutError(t *testing.T, out checkoutGraphQLResponse, code string) {
+	t.Helper()
+	if out.Data.Checkout != nil || len(out.Errors) != 1 || out.Errors[0].Extensions.Code != code {
+		t.Fatalf("checkout returned %+v, want %s", out, code)
+	}
+}
+
+func TestGraphQLCheckoutUsesStorefront(t *testing.T) {
+	db, _, anon := setup(t)
+	account, buyer := createUser(t, anon, "buyer")
+	_, other := createUser(t, anon, "other")
+	admin := client{app: anon.app, token: login(t, anon, "admin").AccessToken}
+	product := catalogItem(t, admin, 2)
+	now := time.Now()
+	response[requestData](t, admin, "POST", "/v1/admin/coupons", requestData{
+		"code": "LEARN10", "discount_type": "percent", "discount_value": 10,
+		"start_date": now.Add(-time.Hour), "end_date": now.Add(time.Hour),
+	}, 201)
+	cart := response[requestData](t, buyer, "POST", "/v1/carts", nil, 201)["id"].(string)
+	response[requestData](t, buyer, "POST", "/v1/carts/"+cart+"/items", requestData{"product_id": product, "quantity": 1}, 201)
+	requestFor := func(coupon string) requestData {
+		return requestData{"query": checkoutMutation, "variables": requestData{"coupon": coupon}}
+	}
+
+	assertGraphQLCheckoutError(t, response[checkoutGraphQLResponse](t, anon, "POST", "/v1/graphql", requestFor("LEARN10"), 200), "UNAUTHENTICATED")
+	assertGraphQLCheckoutError(t, response[checkoutGraphQLResponse](t, other, "POST", "/v1/graphql", requestFor("LEARN10"), 200), "CART_EMPTY")
+	assertGraphQLCheckoutError(t, response[checkoutGraphQLResponse](t, buyer, "POST", "/v1/graphql", requestFor("UNKNOWN"), 200), "BAD_USER_INPUT")
+
+	out := response[checkoutGraphQLResponse](t, buyer, "POST", "/v1/graphql", requestFor("LEARN10"), 200)
+	order := out.Data.Checkout
+	if len(out.Errors) != 0 || order == nil || order.ID == "" || order.Status != "pending" ||
+		order.SubtotalMinor != "1000" || order.DiscountMinor != "100" || order.TotalMinor != "900" {
+		t.Fatalf("checkout response %+v, order %+v", out, order)
+	}
+	rest := response[requestData](t, buyer, "GET", "/v1/orders/"+order.ID, nil, 200)
+	if rest["id"] != order.ID || rest["created_by"] != account.ID.String() || rest["total_amount"] != float64(900) {
+		t.Fatalf("REST order %+v", rest)
+	}
+	var stock int
+	if err := db.Raw("SELECT quantity FROM inventories WHERE product_id=?", product).Scan(&stock).Error; err != nil || stock != 1 {
+		t.Fatalf("remaining stock=%d, error=%v", stock, err)
+	}
+	assertCheckoutError(t, buyer, "/v1/orders/checkout", 422, "no active cart")
 }

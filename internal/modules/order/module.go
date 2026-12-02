@@ -6,12 +6,13 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	marketing "github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing/api"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/cartclient"
 	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/http"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/payment"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/api"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/service"
 	cartapi "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
 	"gorm.io/gorm"
@@ -23,11 +24,11 @@ func Register(r fiber.Router, db *gorm.DB, carts cartapi.Checkout) {
 	httpadapter.NewOrderHandler(svc).Register(r)
 }
 
-// RegisterStorefront wires the complete order workflow and returns its review-facing port.
-func RegisterStorefront(r fiber.Router, db *gorm.DB, carts cartapi.Checkout, catalog service.Catalog, coupons marketing.Coupons) api.Purchases {
+// RegisterStorefront wires the order workflow and exposes its application port.
+func RegisterStorefront(r fiber.Router, db *gorm.DB, carts cartapi.Checkout, catalog service.Catalog, coupons marketing.Coupons) ports.Storefront {
 	store := pgstore.Store{DB: db}
 	svc := service.NewStorefront(persistence.NewOrderRepository(db), cartclient.New(carts),
-		transactors.NewTransactorRepo(db), persistence.DetailsRepository{Store: store}, catalog, coupons, payment.Demo{}, store)
+		transactors.NewTransactorRepo(db), persistence.DetailsRepository{Store: store}, catalog, coupons, payment.Demo{}, commerce.NewAuditRecorder(store))
 	httpadapter.NewOrderHandler(svc).Register(r)
 	return svc
 }

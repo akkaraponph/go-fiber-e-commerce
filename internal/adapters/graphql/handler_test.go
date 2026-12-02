@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -73,7 +75,7 @@ func TestProductsGraphQL(t *testing.T) {
 	ctx := context.WithValue(context.Background(), key{}, "marker")
 	app := fiber.New()
 	app.Use(func(c fiber.Ctx) error { c.SetContext(ctx); return c.Next() })
-	app.Post("/graphql", Handler(f))
+	app.Post("/graphql", Handler(f, nil))
 	status, out := request(t, app, `query($cat: ID, $limit: Int, $offset: Int){products(categoryId:$cat,limit:$limit,offset:$offset){id name basePriceMinor}}`, map[string]any{"cat": cat.String(), "limit": 4, "offset": 3})
 	if status != 200 || len(out.Errors) != 0 || f.calls != 1 || f.category != cat || f.limit != 4 || f.offset != 3 || f.ctx.Value(key{}) != "marker" {
 		t.Fatalf("response=%+v calls=%+v status=%d", out, f, status)
@@ -102,7 +104,7 @@ func TestInvalidGraphQLNeverCallsReader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &readerFake{}
 			a := fiber.New()
-			a.Post("/graphql", Handler(f))
+			a.Post("/graphql", Handler(f, nil))
 			_, out := request(t, a, tc.q, tc.vars)
 			want := "BAD_USER_INPUT"
 			if tc.name == "excess complexity" {
@@ -117,7 +119,7 @@ func TestInvalidGraphQLNeverCallsReader(t *testing.T) {
 func TestApplicationErrorIsMasked(t *testing.T) {
 	f := &readerFake{err: errors.New("private SQL data")}
 	a := fiber.New()
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	_, out := request(t, a, `{products{id}}`, nil)
 	if f.calls != 1 || len(out.Errors) != 1 || strings.Contains(out.Errors[0].Message, "SQL") || out.Errors[0].Extensions["code"] != "INTERNAL" {
 		t.Fatalf("result %+v", out)
@@ -129,7 +131,7 @@ func TestContextCancellationStopsExecution(t *testing.T) {
 	f := &readerFake{}
 	a := fiber.New()
 	a.Use(func(c fiber.Ctx) error { c.SetContext(ctx); return c.Next() })
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	request(t, a, `{products{id}}`, nil)
 	if f.calls != 0 {
 		t.Fatalf("cancelled request called reader: calls=%d", f.calls)
@@ -139,7 +141,7 @@ func TestContextCancellationStopsExecution(t *testing.T) {
 func TestMalformedAndOversizedRequests(t *testing.T) {
 	f := &readerFake{}
 	a := fiber.New()
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	for _, tc := range []struct {
 		name, body string
 		want       int
@@ -172,7 +174,7 @@ func TestCancellationAfterReaderStarts(t *testing.T) {
 	}
 	a := fiber.New()
 	a.Use(func(c fiber.Ctx) error { c.SetContext(ctx); return c.Next() })
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	request(t, a, `{products{id}}`, nil)
 	if f.calls != 1 {
 		t.Fatalf("reader calls=%d", f.calls)
@@ -182,7 +184,7 @@ func TestCancellationAfterReaderStarts(t *testing.T) {
 func TestNullCategoryIsUnfiltered(t *testing.T) {
 	f := &readerFake{}
 	a := fiber.New()
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	_, out := request(t, a, `{products(categoryId:null){id}}`, nil)
 	if len(out.Errors) != 0 || f.calls != 1 || f.category != uuid.Nil {
 		t.Fatalf("response=%+v reader=%+v", out, f)
@@ -192,9 +194,74 @@ func TestNullCategoryIsUnfiltered(t *testing.T) {
 func TestPanicIsInternalAndMasked(t *testing.T) {
 	f := &readerFake{onCall: func(context.Context) { panic("secret panic detail") }}
 	a := fiber.New()
-	a.Post("/graphql", Handler(f))
+	a.Post("/graphql", Handler(f, nil))
 	_, out := request(t, a, `{products{id}}`, nil)
 	if len(out.Errors) != 1 || out.Errors[0].Extensions["code"] != "INTERNAL" || strings.Contains(out.Errors[0].Message, "secret") {
 		t.Fatalf("panic response %+v", out)
+	}
+}
+
+func TestDisconnectedClientWorkStopsAtDeadline(t *testing.T) {
+	started := make(chan struct{})
+	ended := make(chan error, 1)
+	app := fiber.New()
+	app.Use(func(c fiber.Ctx) error {
+		ctx, cancel := context.WithTimeout(c.Context(), time.Second)
+		defer cancel()
+		c.SetContext(ctx)
+		return c.Next()
+	})
+	app.Post("/graphql", Handler(&readerFake{onCall: func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+		ended <- ctx.Err()
+	}}, nil))
+
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := make(chan error, 1)
+	go func() {
+		server <- app.Listener(listener, fiber.ListenConfig{DisableStartupMessage: true})
+	}()
+	t.Cleanup(func() {
+		if err := app.ShutdownWithTimeout(2 * time.Second); err != nil {
+			t.Error(err)
+		}
+		select {
+		case err := <-server:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Error("server did not stop")
+		}
+	})
+	conn, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	req := httptest.NewRequest("POST", "/graphql", strings.NewReader(`{"query":"{products{id}}"}`))
+	req.Header.Set("Content-Type", "application/json")
+	if err := req.Write(conn); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("resolver did not start")
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("resolver ended with %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("resolver outlived its deadline")
 	}
 }

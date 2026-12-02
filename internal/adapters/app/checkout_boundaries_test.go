@@ -8,6 +8,12 @@ import (
 )
 
 func TestCheckoutRollsBackAllWritesOnAuditFailure(t *testing.T) {
+	t.Run("REST", func(t *testing.T) { checkoutRollsBackOnAuditFailure(t, false) })
+	t.Run("GraphQL", func(t *testing.T) { checkoutRollsBackOnAuditFailure(t, true) })
+}
+
+func checkoutRollsBackOnAuditFailure(t *testing.T, graphql bool) {
+	t.Helper()
 	db, _, anon := setup(t)
 	_, buyer := createUser(t, anon, "buyer")
 	admin := client{app: anon.app, token: login(t, anon, "admin").AccessToken}
@@ -25,9 +31,18 @@ func TestCheckoutRollsBackAllWritesOnAuditFailure(t *testing.T) {
 	if err := db.Exec(`CREATE TRIGGER fail_order_audit BEFORE INSERT ON change_logs FOR EACH ROW EXECUTE FUNCTION fail_order_audit()`).Error; err != nil {
 		t.Fatal(err)
 	}
-	code, _, err := buyer.request("POST", "/v1/orders/checkout", requestData{"coupon_code": "ROLLBACK"})
-	if err != nil || code != 500 {
-		t.Fatalf("checkout = %d, %v; want 500", code, err)
+	if graphql {
+		out := response[checkoutGraphQLResponse](t, buyer, "POST", "/v1/graphql",
+			requestData{"query": checkoutMutation, "variables": requestData{"coupon": "ROLLBACK"}}, 200)
+		assertGraphQLCheckoutError(t, out, "INTERNAL")
+		if out.Errors[0].Message != "internal server error" {
+			t.Fatalf("unmasked GraphQL error: %+v", out.Errors)
+		}
+	} else {
+		code, _, err := buyer.request("POST", "/v1/orders/checkout", requestData{"coupon_code": "ROLLBACK"})
+		if err != nil || code != 500 {
+			t.Fatalf("checkout = %d, %v; want 500", code, err)
+		}
 	}
 	var status string
 	if err := db.Raw("SELECT status FROM carts WHERE id=?", cart).Scan(&status).Error; err != nil || status != "active" {
@@ -179,6 +194,12 @@ func assertCheckoutError(t *testing.T, cl client, path string, wantCode int, wan
 }
 
 func TestConcurrentDuplicateCheckoutCreatesOneOrder(t *testing.T) {
+	t.Run("REST only", func(t *testing.T) { concurrentDuplicateCheckout(t, false) })
+	t.Run("REST and GraphQL", func(t *testing.T) { concurrentDuplicateCheckout(t, true) })
+}
+
+func concurrentDuplicateCheckout(t *testing.T, mixed bool) {
+	t.Helper()
 	db, _, anon := setup(t)
 	account, buyer := createUser(t, anon, "buyer")
 	admin := client{app: anon.app, token: login(t, anon, "admin").AccessToken}
@@ -188,14 +209,36 @@ func TestConcurrentDuplicateCheckoutCreatesOneOrder(t *testing.T) {
 	start := make(chan struct{})
 	codes := make(chan int, 2)
 	var wg sync.WaitGroup
-	for range 2 {
+	restCheckout := func() int {
+		code, _, err := buyer.request("POST", "/v1/orders/checkout", nil)
+		if err != nil {
+			t.Errorf("REST checkout: %v", err)
+		}
+		return code
+	}
+	secondCheckout := restCheckout
+	if mixed {
+		secondCheckout = func() int {
+			code, body, err := buyer.request("POST", "/v1/graphql", requestData{"query": checkoutMutation})
+			var out checkoutGraphQLResponse
+			if err != nil || code != 200 || json.Unmarshal(body, &out) != nil {
+				t.Errorf("GraphQL checkout: status=%d body=%s error=%v", code, body, err)
+				return 0
+			}
+			if out.Data.Checkout != nil && out.Data.Checkout.ID != "" && len(out.Errors) == 0 {
+				return 201
+			}
+			if out.Data.Checkout == nil && len(out.Errors) == 1 && out.Errors[0].Extensions.Code == "CART_EMPTY" {
+				return 422
+			}
+			t.Errorf("unexpected GraphQL checkout response: %s", body)
+			return 0
+		}
+	}
+	for _, checkout := range []func() int{restCheckout, secondCheckout} {
 		wg.Go(func() {
 			<-start
-			code, _, err := buyer.request("POST", "/v1/orders/checkout", nil)
-			if err != nil {
-				t.Errorf("checkout: %v", err)
-			}
-			codes <- code
+			codes <- checkout()
 		})
 	}
 	close(start)

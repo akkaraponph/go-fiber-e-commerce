@@ -64,7 +64,7 @@ func (s Store) Change(ctx context.Context, query string, args ...any) error {
 	return nil
 }
 
-func (s Store) Record(ctx context.Context, e commerce.AuditEvent) error {
+func (s Store) WriteAudit(ctx context.Context, e commerce.AuditEvent) error {
 	return s.Exec(ctx, `INSERT INTO change_logs (entity_type, entity_id, action, user_id, description)
 		VALUES (?,?,?,?,?)`, e.EntityType, e.EntityID, e.Action, e.UserID, e.Description)
 }

@@ -6,3 +6,4 @@ import (
 )
 
 var _ commerce.AuditReader = pgstore.Store{}
+var _ commerce.AuditWriter = pgstore.Store{}

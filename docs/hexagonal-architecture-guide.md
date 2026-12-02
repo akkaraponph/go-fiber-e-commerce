@@ -27,7 +27,7 @@ An interface is a small contract. For example, the order service can ask for a c
 
 ## Example 1: GraphQL reads products
 
-The GraphQL endpoint is a second way to ask the existing catalog for products. The resolver does not contain a second product query implementation. It calls the catalog capability supplied when the application starts.
+REST and GraphQL expose the same catalog service. The GraphQL resolver calls the read capability supplied at startup and maps the catalog result into schema types. Catalog writes use the REST adapter.
 
 ```mermaid
 sequenceDiagram
@@ -36,13 +36,11 @@ sequenceDiagram
     participant gqlgen as gqlgen resolver
     participant Catalog as Catalog service
     participant Persistence as Catalog persistence adapter
-    participant DB as PostgreSQL
     Client->>Fiber: POST /v1/graphql
     Fiber->>gqlgen: Parse and execute query
     gqlgen->>Catalog: Products(category, limit, offset)
     Catalog->>Persistence: Products(...) through repository interface
-    Persistence->>DB: SQL query
-    DB-->>Persistence: Rows
+    Note over Persistence: Query PostgreSQL
     Persistence-->>Catalog: Catalog products
     Catalog-->>gqlgen: Catalog products
     gqlgen-->>Client: Selected GraphQL fields
@@ -50,13 +48,13 @@ sequenceDiagram
 
 Here is where to follow the code:
 
-1. [`registration.go`](../internal/adapters/app/registration.go) mounts `POST /v1/graphql` and passes the catalog service to the GraphQL adapter.
+1. [`registration.go`](../internal/adapters/app/registration.go) mounts `POST /v1/graphql` and passes the catalog and order services to the GraphQL adapter.
 2. [`handler.go`](../internal/adapters/graphql/handler.go) configures gqlgen and bridges the request from Fiber.
 3. [`resolver.go`](../internal/adapters/graphql/resolver.go) defines the `ProductReader` capability; [`schema.resolvers.go`](../internal/adapters/graphql/schema.resolvers.go) validates the query inputs and calls it.
 4. The catalog service's `Products` method calls its repository interface.
 5. [`catalog/module.go`](../internal/modules/catalog/module.go) wires the service to the persistence adapter. The adapter uses the shared PostgreSQL store.
 
-The schema is in [`schema.graphqls`](../internal/adapters/graphql/schema.graphqls). The `basePriceMinor` field is a decimal string, so large 64-bit prices are not narrowed to GraphQL's 32-bit `Int` type. The public endpoint and a runnable query are in the [README](../README.md#graphql-catalog-example).
+The schema is in [`schema.graphqls`](../internal/adapters/graphql/schema.graphqls). The `basePriceMinor` field is a decimal string, so large 64-bit prices are not narrowed to GraphQL's 32-bit `Int` type. The public endpoint and a runnable query are in the [README](../README.md#graphql-catalog-and-checkout).
 
 ## Example 2: checkout crosses modules
 
@@ -88,13 +86,15 @@ sequenceDiagram
     HTTP-->>Client: HTTP response
 ```
 
-The [order handler](../internal/modules/order/adapters/http/order_handler.go) calls the `Storefront` interface. The [Storefront service](../internal/modules/order/application/service/storefront.go) owns the checkout workflow and opens a transaction. The [cart contract](../internal/modules/order/application/ports/ports.go), [catalog API](../internal/modules/catalog/api/api.go), and [coupon API](../internal/modules/marketing/api/api.go) let it work with other modules without reading their tables directly. The adapters use the transaction carried in the context, so participating database writes can commit or roll back together. A database rollback cannot undo an external side effect.
+The [REST order handler](../internal/modules/order/adapters/http/order_handler.go) calls the `Storefront` interface. The [GraphQL checkout resolver](../internal/adapters/graphql/schema.resolvers.go) calls the same service through its `CartCheckout` interface. It requires a caller ID from the shared authentication middleware and supports pickup with an optional coupon. The [Storefront service](../internal/modules/order/application/service/storefront.go) owns the checkout workflow and opens a transaction. The [cart contract](../internal/modules/order/application/ports/ports.go), [catalog API](../internal/modules/catalog/api/api.go), and [coupon API](../internal/modules/marketing/api/api.go) let it work with other modules without reading their tables directly. The adapters use the transaction carried in the context, so participating database writes can commit or roll back together. A database rollback cannot undo an external side effect.
 
 Read the [architecture reference](../architecture.md#trace-checkout) for more detail about locking, stock reservation, and transaction behavior.
 
 ## What belongs in `internal/core`?
 
-`internal/core/commerce` holds concepts that multiple modules share, including the `Actor` permission check, the `Transactor` and `Auditor` interfaces, shared error values, and the `ListAudit` use case. The audit list checks the shared `audit:read` permission, then reads through an interface. Its [unit tests](../internal/core/commerce/commerce_test.go) use a fake reader, so they can test the use case without PostgreSQL.
+The [audit recorder](../internal/core/commerce/audit.go) is a shared capability used by accounts, catalog, marketing, orders, and reviews. Its job is to validate the actor ID, entity ID, entity type, and action, then pass the event and the caller's transaction context to an `AuditWriter`. The [PostgreSQL adapter](../internal/adapters/pgstore/store.go) writes the event to `change_logs`. If the write fails, the calling use case can return the error and roll back its transaction.
+
+The [audit read use case](../internal/core/commerce/commerce.go) checks the actor's `audit:read` permission before reading through `AuditReader`. The two interfaces let the core tests exercise recording and reading without a database.
 
 A module still decides its own business rules. Catalog decides whether a product can be changed; order decides whether an order can move to its next state. Shared core code is appropriate when multiple modules need the same stable behavior or contract. A rule used by only one module belongs with that module.
 

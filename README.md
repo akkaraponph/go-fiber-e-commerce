@@ -29,6 +29,7 @@ Requests with JSON bodies use `Content-Type: application/json`. Send `Authorizat
 | Accounts | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me`, `GET /me/profile`, `PUT /me/profile` |
 | Email and second factor | `POST /me/email/verification`, `POST /me/email/verify`, `PUT /me/two-factor`, `POST /auth/login/verify` |
 | Roles and audit | `GET /admin/roles`, `PUT /admin/users/:id/role`, `GET /admin/emails`, `GET /admin/audit` |
+| GraphQL | `POST /graphql` (public product queries and authenticated pickup checkout) |
 | Catalog | `GET /categories`, `POST /categories`, `GET /products`, `GET /products/:id`, `POST /products`, `PUT /products/:id`, `DELETE /products/:id` |
 | Product options and stock | `POST /products/:id/images`, `POST /products/:id/variants`, `POST /products/:id/inventory/adjustments` |
 | Cart | `POST /carts`, `GET /carts/active`, `GET /carts/:id`, `POST /carts/:id/items`, `PUT /carts/:id/items/:item`, `DELETE /carts/:id/items/:item` |
@@ -89,11 +90,11 @@ TEST_DB_URL='postgres://commerce:local-commerce@127.0.0.1:5432/commerce_test?ssl
 
 Request arrows show calls; source dependencies point toward interfaces and business rules.
 
-The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit use case](internal/core/commerce/commerce.go) shows a replaceable reader. See [architecture](architecture.md) for the full trace and dependency rules.
+The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit recorder](internal/core/commerce/audit.go) validates common fields for audited writes across modules. Each module chooses the actions it records and passes its transaction context through to the PostgreSQL writer. See the [checkout walkthrough and audit wiring](architecture.md).
 
-### GraphQL catalog example
+### GraphQL catalog and checkout
 
-The public, read-only GraphQL endpoint is `POST /v1/graphql` on the existing server. Start the app using the configuration and database setup above, then run:
+The same server handles GraphQL at `POST /v1/graphql`. With the application running, list products without a token.
 
 ```sh
 curl -sS http://localhost:8080/v1/graphql \
@@ -107,6 +108,21 @@ For example, if the database contains a product named `Bag`, the response has th
 {"data":{"products":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Bag","basePriceMinor":"1000"}]}}
 ```
 
-An empty catalog returns `{"data":{"products":[]}}`. Prices are decimal strings in minor units, preserving 64-bit values. `categoryId` is an optional UUID; `limit` defaults to 20 and accepts 1–100, and `offset` defaults to 0 and must be nonnegative. Explicit null pagination is invalid. Input errors have `BAD_USER_INPUT`; application errors are masked as `INTERNAL`. The example limits request bodies to 1 MiB and query complexity to 1000; these are learning defaults, not production sizing. It does not enable mutations, subscriptions, an IDE, or introspection.
+An empty catalog returns `{"data":{"products":[]}}`. Prices are decimal strings in minor units, preserving 64-bit values. `categoryId` is an optional UUID; `limit` defaults to 20 and accepts 1–100, and `offset` defaults to 0 and must be nonnegative. Explicit null pagination is invalid. Query validation errors use `BAD_USER_INPUT`. Unexpected application errors are masked as `INTERNAL`.
 
-Regenerate the bindings after changing the schema with `go tool gqlgen generate`; run `go test ./internal/adapters/graphql ./internal/architecture`, `go test ./...` and `go build ./...`. PostgreSQL integration checks need a disposable database via `TEST_DB_URL` (see above). Generated files are `internal/adapters/graphql/generated.go` and `models_gen.go`; edit `schema.graphqls` and the handwritten resolver rather than generated bindings.
+To exercise the checkout mutation, sign in as a customer and add at least one item to the active cart using the cart endpoints above. Set `ACCESS_TOKEN` to the customer's token.
+
+```sh
+curl -sS http://localhost:8080/v1/graphql \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"mutation { checkout { id status subtotalMinor discountMinor totalMinor } }"}'
+```
+
+Supply `checkout(couponCode: "LEARN10")` if that coupon exists and is active. The mutation checks out the caller's own cart for pickup and returns a pending order. REST checkout supports billing and delivery options. GraphQL totals are decimal strings in minor units. A successful response's order ID also works with `GET /v1/orders/:id`.
+
+Check the response's GraphQL `errors` array even when HTTP returns 200. Missing identity produces `UNAUTHENTICATED`, an empty or missing active cart produces `CART_EMPTY`, and insufficient stock produces `CONFLICT`. An invalid bearer token still receives HTTP 401 from the shared middleware before GraphQL runs.
+
+The endpoint limits bodies to 1 MiB, operation complexity to 1000, and each operation to one checkout field. GraphQL work has a 15-second context deadline. Fiber does not signal individual client disconnects through this bridge, so an order can commit after a client disconnects. Check the order list if the checkout response is lost.
+
+Regenerate the bindings after changing the schema with `go tool gqlgen generate`; run `go test ./internal/adapters/graphql ./internal/architecture`, `go test ./...` and `go build ./...`. PostgreSQL integration checks need a disposable database via `TEST_DB_URL` (see above). `gqlgen.yml` points to `internal/adapters/graphql/schema.graphqls`. Edit the schema and resolver implementation in `schema.resolvers.go`, then regenerate `generated.go` and `models_gen.go`.

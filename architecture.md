@@ -5,9 +5,9 @@ The API is a modular monolith. Each capability owns a domain, its application us
 | Capability | Domain and application | Driving and driven adapters |
 | --- | --- | --- |
 | Accounts | Registration, authentication, sessions, permissions, profiles, verification, and account linking | Fiber, PostgreSQL, Argon2id, Google OAuth, and SMTP |
-| Catalog | Categories, product details, variants, images, quotes, and stock changes | Fiber and PostgreSQL |
+| Catalog | Categories, product details, variants, images, quotes, and stock changes | Fiber REST, gqlgen, and PostgreSQL |
 | Shopping cart | Cart ownership, editable lines, catalog pricing, and checkout snapshots | Fiber and GORM |
-| Orders | Order creation, transitions, checkout, billing, payments, and fulfillment | Fiber, GORM, cart adapter, and simulated payment gateway |
+| Orders | Order creation, transitions, checkout, billing, payments, and fulfillment | Fiber REST, gqlgen, GORM, cart adapter, and simulated payment gateway |
 | Marketing | Discount rules, validity windows, and applied-coupon records | Fiber and PostgreSQL |
 | Reviews | Verified-purchase checks, product and shipping reviews, and moderation | Fiber and PostgreSQL |
 
@@ -55,7 +55,7 @@ HTTP handlers use the caller identity established by authentication middleware. 
 - `shopping_cart/api` exposes a checkout snapshot. `order/adapters/cartclient` translates it into order inputs, including variants.
 - `catalog/api` exposes quotes and stock changes. `marketing/api` exposes coupon quote, apply, and cancel operations. Their persistence adapters participate in the order transaction.
 - `order/api` exposes purchase and delivery queries to the reviews module.
-- `internal/core/commerce` defines the shared transaction, actor, and audit contracts. `internal/adapters/pgstore` implements shared persistence mechanisms and writes audit events.
+- `internal/core/commerce` defines shared transaction, actor, and audit contracts and implements the audit recorder. `internal/adapters/pgstore` supplies the PostgreSQL audit reader and writer.
 - The demo payment adapter produces a deterministic reference and has no external side effects. A live payment integration would need its own idempotency and reconciliation flow. Mail delivery uses a local outbox and a bounded SMTP worker. SMTP delivery can be repeated if the worker sends a message and the following database commit fails.
 
 
@@ -66,9 +66,13 @@ Put a concept in `internal/core` only when stable behavior or a contract has dem
 Core and module domain/application packages must not import Fiber, GORM, database drivers, `database/sql`, infrastructure adapters, or module composition roots. Core must not import modules. A module may use another module's public `api` package, not its domain, application, or persistence implementation. Standard library packages (except `database/sql`), UUID and shared core contracts remain available; other third-party imports need an explicit admission decision and checker update. `go test ./internal/architecture` checks direct imports of build-selected production files and includes an allowed and a forbidden fixture; it does not establish runtime or transitive dependency behavior.
 
 
-## A shared use case: audit
+## Shared audit recording and reading
 
-The [registration root](internal/adapters/app/registration.go) passes `pgstore.Store` to [`commerce.ListAudit`](internal/core/commerce/commerce.go), which checks the actor's `audit:read` permission before calling the `AuditReader` interface. The [PostgreSQL adapter](internal/adapters/pgstore/store.go) implements that interface. [Unit tests](internal/core/commerce/commerce_test.go) substitute a fake, verify both authorization failures avoid reads, forward context and pagination, and preserve reader errors. This is a small existing use case, not a general service framework.
+Accounts, catalog, marketing, orders, and reviews receive a core [`AuditRecorder`](internal/core/commerce/audit.go) through their existing `Auditor` interface. Each module chooses the events to record and supplies the action, entity type, IDs, and any description. The recorder requires a nonzero actor ID and entity ID and a nonblank entity type and action. It forwards the event with the original context through `AuditWriter`.
+
+The [PostgreSQL writer](internal/adapters/pgstore/store.go) uses the transaction carried in that context and gets the audit row ID and timestamp from database defaults. The module opens the transaction and returns any recording error so the transaction can roll back. For example, the [catalog write helper](internal/modules/catalog/application/service/service.go) calls the recorder after a successful catalog write, such as creating a category.
+
+For reads, the [registration root](internal/adapters/app/registration.go) calls [`commerce.ListAudit`](internal/core/commerce/commerce.go), which requires the actor's `audit:read` permission before calling `AuditReader`. The same PostgreSQL store implements both persistence ports. The recorder unit tests substitute a writer, and the [app integration test](internal/adapters/app/audit_integration_test.go) checks recorded events from catalog and accounts.
 
 ## Checkout slice and extension guide
 
@@ -78,6 +82,10 @@ To extend an existing slice, first describe an actual business rule in its [doma
 
 ## GraphQL as a driving adapter
 
-The schema in [`internal/adapters/graphql/schema.graphqls`](internal/adapters/graphql/schema.graphqls) defines a public catalog query. [`handler.go`](internal/adapters/graphql/handler.go) bridges Fiber to gqlgen and forwards Fiber's explicitly supplied user context. The [resolver](internal/adapters/graphql/schema.resolvers.go) converts inputs and invokes the small [`ProductReader` interface](internal/adapters/graphql/resolver.go). The existing [`ports.Catalog`](internal/modules/catalog/application/ports/ports.go) satisfies that interface; the catalog [service](internal/modules/catalog/application/service/service.go) calls its repository, whose PostgreSQL [adapter](internal/modules/catalog/adapters/persistence/repository.go) handles persistence. [Application registration](internal/adapters/app/registration.go) supplies the existing catalog service to both REST and GraphQL. The core and application packages do not depend on Fiber or gqlgen.
+The [schema](internal/adapters/graphql/schema.graphqls) defines a public catalog query and an authenticated pickup checkout mutation. [Application registration](internal/adapters/app/registration.go) supplies the same catalog and order services to REST and GraphQL. The GraphQL adapter declares the narrow [`ProductReader` and `CartCheckout` interfaces](internal/adapters/graphql/resolver.go) it needs.
 
-GraphQL response fields and errors form their own contract; REST handlers are unchanged. `basePriceMinor` is a decimal string to preserve 64-bit integer values. Gqlgen files `generated.go` and `models_gen.go` are regenerated with `go tool gqlgen generate`; the schema and resolver are the change points. The request carries Fiber's user context, but automatic cancellation on client disconnect is not guaranteed by this bridge.
+For checkout, the [Fiber handler](internal/adapters/graphql/handler.go) passes the caller ID established by authentication middleware to gqlgen through the request context. The [resolver](internal/adapters/graphql/schema.resolvers.go) requires this identity before invoking the order application port. The order service owns pricing, stock, coupon rules, and the transaction described in [Trace checkout](#trace-checkout). The resolver projects the resulting order into GraphQL fields and translates application errors into GraphQL error codes.
+
+Monetary fields such as `basePriceMinor` and `totalMinor` use decimal strings to preserve 64-bit integer values. Run `go tool gqlgen generate` from the project root to regenerate `generated.go` and `models_gen.go` using `gqlgen.yml`.
+
+The bridge forwards the supplied Fiber context and caps execution at a 15-second deadline for operations that observe context cancellation. Fiber's fasthttp request context does not signal individual client disconnects. The adapter test closes a real TCP connection while a resolver is waiting and verifies that the resolver exits at its context deadline.

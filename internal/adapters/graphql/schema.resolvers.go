@@ -10,8 +10,32 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
+
+// Checkout is the resolver for the checkout field.
+func (r *mutationResolver) Checkout(ctx context.Context, couponCode *string) (*CheckoutOrder, error) {
+	owner, _ := ctx.Value(checkoutOwnerKey{}).(uuid.UUID)
+	if owner == uuid.Nil {
+		return nil, graphQLError("UNAUTHENTICATED", "authentication required")
+	}
+	opts := ports.CheckoutOptions{}
+	if couponCode != nil {
+		opts.CouponCode = *couponCode
+	}
+	order, err := r.Orders.CheckoutWithDetails(ctx, owner, opts)
+	if err != nil {
+		return nil, checkoutError(err)
+	}
+	return &CheckoutOrder{
+		ID:            order.ID.String(),
+		Status:        string(order.Status),
+		SubtotalMinor: strconv.FormatInt(order.SubtotalMinor, 10),
+		DiscountMinor: strconv.FormatInt(order.DiscountMinor, 10),
+		TotalMinor:    strconv.FormatInt(order.TotalAmount, 10),
+	}, nil
+}
 
 // Products is the resolver for the products field.
 func (r *queryResolver) Products(ctx context.Context, categoryID *string, limit *int, offset *int) ([]*Product, error) {
@@ -37,7 +61,13 @@ func (r *queryResolver) Products(ctx context.Context, categoryID *string, limit 
 	return products, nil
 }
 
+// Mutation returns MutationResolver implementation.
+func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
+
 // Query returns QueryResolver implementation.
 func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 
-type queryResolver struct{ *Resolver }
+type (
+	mutationResolver struct{ *Resolver }
+	queryResolver    struct{ *Resolver }
+)

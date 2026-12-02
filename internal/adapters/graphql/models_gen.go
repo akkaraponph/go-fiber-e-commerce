@@ -2,6 +2,17 @@
 
 package graphql
 
+type CheckoutOrder struct {
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	SubtotalMinor string `json:"subtotalMinor"`
+	DiscountMinor string `json:"discountMinor"`
+	TotalMinor    string `json:"totalMinor"`
+}
+
+type Mutation struct {
+}
+
 type Product struct {
 	ID             string `json:"id"`
 	Name           string `json:"name"`
