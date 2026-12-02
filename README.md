@@ -49,7 +49,7 @@ Requests with JSON bodies use `Content-Type: application/json`. Send `Authorizat
 
 ## Learn from the implementation
 
-Start with the [architecture walkthrough](architecture.md), then trace a request from the order HTTP handler to the order service and the PostgreSQL adapters. Use [the original ER reference](docs/erd-reference.md) beside [the SQL schema](internal/adapters/database/schema.sql) to see how the model maps to code.
+New to the code structure? Start with the [hexagonal architecture guide](docs/hexagonal-architecture-guide.md), then use the [architecture walkthrough](architecture.md) to trace checkout in detail. The [original ER reference](docs/erd-reference.md) beside the [SQL schema](internal/adapters/database/schema.sql) shows how the source model maps to code.
 
 [Open the supplied ER diagram](docs/exclusive-e-comerse-example.svg)
 
@@ -89,7 +89,7 @@ TEST_DB_URL='postgres://commerce:local-commerce@127.0.0.1:5432/commerce_test?ssl
 
 Request arrows show calls; source dependencies point toward interfaces and business rules.
 
-The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit use case](internal/core/commerce/commerce.go) shows a replaceable reader. See [architecture](architecture.md) and the [boundary inventory](docs/2026-12-02-boundary-inventory.md) for the full trace and current evidence.
+The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit use case](internal/core/commerce/commerce.go) shows a replaceable reader. See [architecture](architecture.md) for the full trace and dependency rules.
 
 ### GraphQL catalog example
 

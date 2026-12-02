@@ -61,7 +61,7 @@ HTTP handlers use the caller identity established by authentication middleware. 
 
 ## Shared core admission and dependency rules
 
-Put a concept in `internal/core` only when stable behavior or a contract has demonstrated consumers across modules. Keep module-specific business rules in that module. See the [boundary inventory](docs/2026-12-02-boundary-inventory.md) for current ownership and evidence.
+Put a concept in `internal/core` only when stable behavior or a contract has demonstrated consumers across modules. Keep module-specific business rules in that module. The examples below show current ownership and dependency direction.
 
 Core and module domain/application packages must not import Fiber, GORM, database drivers, `database/sql`, infrastructure adapters, or module composition roots. Core must not import modules. A module may use another module's public `api` package, not its domain, application, or persistence implementation. Standard library packages (except `database/sql`), UUID and shared core contracts remain available; other third-party imports need an explicit admission decision and checker update. `go test ./internal/architecture` checks direct imports of build-selected production files and includes an allowed and a forbidden fixture; it does not establish runtime or transitive dependency behavior.
 
