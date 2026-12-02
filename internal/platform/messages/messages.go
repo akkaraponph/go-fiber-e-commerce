@@ -164,6 +164,9 @@ func (c *ConsumerGroup) Consume(ctx context.Context, topics []string, h Handler)
 	if len(topics) == 0 {
 		return errors.New("messages: at least one topic is required")
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -190,6 +193,8 @@ func (c *ConsumerGroup) Consume(ctx context.Context, topics []string, h Handler)
 		switch {
 		case errors.Is(err, sarama.ErrClosedConsumerGroup):
 			return nil
+		case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+			return nil
 		case err != nil:
 			return fmt.Errorf("messages: consume %v: %w", topics, err)
 		}
@@ -199,7 +204,7 @@ func (c *ConsumerGroup) Consume(ctx context.Context, topics []string, h Handler)
 	}
 }
 
-// Close leaves the group and commits marked offsets.
+// Close leaves the group. Marked offsets are committed during session release.
 func (c *ConsumerGroup) Close() error { return c.g.Close() }
 
 type groupHandler struct {
@@ -220,8 +225,14 @@ func (g *groupHandler) ConsumeClaim(sess sarama.ConsumerGroupSession, claim sara
 			if !ok {
 				return nil
 			}
+			if sess.Context().Err() != nil {
+				return nil
+			}
 			msg := fromConsumerMessage(m)
 			if err := g.handle(sess.Context(), msg); err != nil {
+				if sessionErr := sess.Context().Err(); sessionErr != nil && errors.Is(err, sessionErr) {
+					return nil
+				}
 				g.fail(fmt.Errorf("messages: handle %s/%d@%d: %w", m.Topic, m.Partition, m.Offset, err))
 				return nil
 			}

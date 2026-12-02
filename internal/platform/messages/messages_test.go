@@ -154,6 +154,28 @@ func TestIntegrationPublishConsume(t *testing.T) {
 	if got.Timestamp.IsZero() {
 		t.Fatal("consumed message has no timestamp")
 	}
+	// Successful work must be committed even when the handler cancels consumption.
+	if _, _, err := producer.Publish(context.Background(), Message{Topic: topic, Value: []byte("next")}); err != nil {
+		t.Fatal(err)
+	}
+	group, err = NewConsumerGroup(client, topic+"-group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer group.Close()
+	resume, stop := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stop()
+	var next Message
+	if err := group.Consume(resume, []string{topic}, func(_ context.Context, m Message) error {
+		next = m
+		stop()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if next.Offset != 1 || string(next.Value) != "next" {
+		t.Fatalf("expected next message at offset 1; got %+v", next)
+	}
 }
 
 func TestIntegrationHandlerErrorStopsAndRedelivers(t *testing.T) {
@@ -210,4 +232,76 @@ func TestIntegrationHandlerErrorStopsAndRedelivers(t *testing.T) {
 	if string(redelivered.Value) != "poison" || redelivered.Offset != 0 {
 		t.Fatalf("want redelivery of offset 0, got %+v", redelivered)
 	}
+}
+
+type testSession struct {
+	sarama.ConsumerGroupSession
+	ctx    context.Context
+	marked int
+}
+
+func (s *testSession) Context() context.Context                        { return s.ctx }
+func (s *testSession) MarkMessage(_ *sarama.ConsumerMessage, _ string) { s.marked++ }
+
+type testClaim struct {
+	sarama.ConsumerGroupClaim
+	messages <-chan *sarama.ConsumerMessage
+}
+
+func (c testClaim) Messages() <-chan *sarama.ConsumerMessage { return c.messages }
+
+type testGroup struct {
+	sarama.ConsumerGroup
+	called bool
+}
+
+func (g *testGroup) Errors() <-chan error { return nil }
+func (g *testGroup) Consume(ctx context.Context, _ []string, _ sarama.ConsumerGroupHandler) error {
+	g.called = true
+	return ctx.Err()
+}
+
+func TestConsumeAlreadyCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	g := &testGroup{}
+	if err := (&ConsumerGroup{g: g}).Consume(ctx, []string{"topic"}, nil); err != nil || g.called {
+		t.Fatalf("cancelled consume: err=%v called=%v", err, g.called)
+	}
+}
+func TestClaimCancellation(t *testing.T) {
+	t.Run("buffered message after cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		messages := make(chan *sarama.ConsumerMessage, 1)
+		messages <- &sarama.ConsumerMessage{}
+		called := false
+		s := &testSession{ctx: ctx}
+		h := &groupHandler{handle: func(context.Context, Message) error { called = true; return nil }, cancel: func() {}}
+		if err := h.ConsumeClaim(s, testClaim{messages: messages}); err != nil || called || s.marked != 0 {
+			t.Fatalf("err=%v called=%v marked=%d", err, called, s.marked)
+		}
+	})
+	t.Run("handler interrupted by session cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		messages := make(chan *sarama.ConsumerMessage, 1)
+		messages <- &sarama.ConsumerMessage{}
+		s := &testSession{ctx: ctx}
+		h := &groupHandler{handle: func(ctx context.Context, _ Message) error { cancel(); return ctx.Err() }, cancel: func() {}}
+		if err := h.ConsumeClaim(s, testClaim{messages: messages}); err != nil || h.failure() != nil || s.marked != 0 {
+			t.Fatalf("err=%v failure=%v marked=%d", err, h.failure(), s.marked)
+		}
+	})
+	t.Run("successful handler cancels", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		messages := make(chan *sarama.ConsumerMessage, 1)
+		messages <- &sarama.ConsumerMessage{}
+		s := &testSession{ctx: ctx}
+		h := &groupHandler{handle: func(context.Context, Message) error { cancel(); return nil }, cancel: func() {}}
+		if err := h.ConsumeClaim(s, testClaim{messages: messages}); err != nil || s.marked != 1 {
+			t.Fatalf("err=%v marked=%d", err, s.marked)
+		}
+	})
 }

@@ -23,8 +23,8 @@ data with `docker compose -f internal/platform/messages/docker-compose.yaml down
 
 ## Switch brokers
 
-Change the variable only (shell, `.env`, or `env-sample`); the environment takes precedence
-over `.env`. A comma-separated list is accepted.
+Set the shell variable or edit `.env`; `env-sample` is a template for `.env`. The environment
+takes precedence over `.env`. A comma-separated list is accepted.
 
 ```bash
 KAFKA_BROKER_URL=localhost:19092 go run ./internal/platform/messages/example   # Redpanda
@@ -38,7 +38,8 @@ client, err := messages.NewClient(configs.KAFKA_BROKER_URL) // dials and checks 
 if err != nil { return err }                                // errors.Is(err, messages.ErrUnavailable)
 defer client.Close()                                        // closed last
 
-producer, _ := messages.NewProducer(client)
+producer, err := messages.NewProducer(client)
+if err != nil { return err }
 defer producer.Close()
 partition, offset, err := producer.Publish(ctx, messages.Message{
     Topic:   "orders",
@@ -46,8 +47,10 @@ partition, offset, err := producer.Publish(ctx, messages.Message{
     Value:   []byte(`{"status":"created"}`),
     Headers: map[string]string{"event-type": "order.created"},
 })
+if err != nil { return err }
 
-group, _ := messages.NewConsumerGroup(client, "billing")
+group, err := messages.NewConsumerGroup(client, "billing")
+if err != nil { return err }
 defer group.Close()
 err = group.Consume(ctx, []string{"orders"}, func(ctx context.Context, m messages.Message) error {
     return nil // return an error to stop without committing this message
