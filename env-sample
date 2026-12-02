@@ -11,6 +11,10 @@ BOOTSTRAP_ADMIN_EMAIL=
 BOOTSTRAP_ADMIN_USERNAME=
 BOOTSTRAP_ADMIN_PASSWORD=
 
+# Kafka-protocol broker: Redpanda localhost:19092, Apache Kafka localhost:29092.
+# Start both with: docker compose -f internal/platform/messages/docker-compose.yaml up -d --wait
+KAFKA_BROKER_URL=localhost:19092
+
 # The sample Compose stack runs a local Mailpit inbox.
 SMTP_ADDRESS=localhost:1025
 MAIL_FROM=store@example.test

@@ -22,6 +22,10 @@ var (
 	DEV_AUTH bool
 
 	SERVER_HTTP_PORT string
+
+	// KAFKA_BROKER_URL is a comma-separated Kafka-protocol broker list
+	// (Redpanda localhost:19092, Apache Kafka localhost:29092).
+	KAFKA_BROKER_URL string
 )
 
 func init() {
@@ -41,6 +45,7 @@ func init() {
 	APP_ENV = viper.GetString("APP_ENV")
 
 	DB_URL = viper.GetString("DB_URL")
+	KAFKA_BROKER_URL = viper.GetString("KAFKA_BROKER_URL")
 
 	DB_RUN_MIGRATION, err = strconv.ParseBool(viper.GetString("DB_RUN_MIGRATION"))
 	if err != nil {
