@@ -14,7 +14,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/catalog/domain"
 )
 
 type readerFake struct {
@@ -22,12 +21,12 @@ type readerFake struct {
 	category      uuid.UUID
 	limit, offset int
 	ctx           context.Context
-	rows          []domain.Product
+	rows          []ProductView
 	err           error
 	onCall        func(context.Context)
 }
 
-func (f *readerFake) Products(ctx context.Context, id uuid.UUID, limit, offset int) ([]domain.Product, error) {
+func (f *readerFake) Products(ctx context.Context, id uuid.UUID, limit, offset int) ([]ProductView, error) {
 	f.calls++
 	if f.onCall != nil {
 		f.onCall(ctx)
@@ -70,7 +69,7 @@ func request(t *testing.T, app *fiber.App, q string, variables map[string]any) (
 func TestProductsGraphQL(t *testing.T) {
 	id := uuid.New()
 	cat := uuid.New()
-	f := &readerFake{rows: []domain.Product{{ID: id, Name: "bag", BasePriceMinor: 1_000_000_000_000}}}
+	f := &readerFake{rows: []ProductView{{ID: id, Name: "bag", BasePriceMinor: 1_000_000_000_000}}}
 	type key struct{}
 	ctx := context.WithValue(context.Background(), key{}, "marker")
 	app := fiber.New()

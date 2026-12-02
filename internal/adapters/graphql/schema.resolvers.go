@@ -10,7 +10,6 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
@@ -20,20 +19,20 @@ func (r *mutationResolver) Checkout(ctx context.Context, couponCode *string) (*C
 	if owner == uuid.Nil {
 		return nil, graphQLError("UNAUTHENTICATED", "authentication required")
 	}
-	opts := ports.CheckoutOptions{}
+	var coupon string
 	if couponCode != nil {
-		opts.CouponCode = *couponCode
+		coupon = *couponCode
 	}
-	order, err := r.Orders.CheckoutWithDetails(ctx, owner, opts)
+	order, err := r.Orders.Checkout(ctx, owner, coupon)
 	if err != nil {
 		return nil, checkoutError(err)
 	}
 	return &CheckoutOrder{
 		ID:            order.ID.String(),
-		Status:        string(order.Status),
+		Status:        order.Status,
 		SubtotalMinor: strconv.FormatInt(order.SubtotalMinor, 10),
 		DiscountMinor: strconv.FormatInt(order.DiscountMinor, 10),
-		TotalMinor:    strconv.FormatInt(order.TotalAmount, 10),
+		TotalMinor:    strconv.FormatInt(order.TotalMinor, 10),
 	}, nil
 }
 

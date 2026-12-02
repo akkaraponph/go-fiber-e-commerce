@@ -5,21 +5,37 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/catalog/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
-	order "github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
-// ProductReader is the application capability needed by the GraphQL adapter.
-type ProductReader interface {
-	Products(context.Context, uuid.UUID, int, int) ([]domain.Product, error)
+// ErrCartEmpty is returned by a CartCheckout when the buyer has nothing to check out.
+var ErrCartEmpty = errors.New("cart empty")
+
+// ProductView is a product as the GraphQL adapter shows it.
+type ProductView struct {
+	ID             uuid.UUID
+	Name           string
+	BasePriceMinor int64
 }
 
-// CartCheckout is the order application capability needed by the mutation.
+// CheckoutView is a placed order as the GraphQL adapter shows it. Amounts are minor units.
+type CheckoutView struct {
+	ID            uuid.UUID
+	Status        string
+	SubtotalMinor int64
+	DiscountMinor int64
+	TotalMinor    int64
+}
+
+// ProductReader is the capability the products query needs. A nil category (uuid.Nil) means all.
+type ProductReader interface {
+	Products(ctx context.Context, category uuid.UUID, limit, offset int) ([]ProductView, error)
+}
+
+// CartCheckout is the capability the checkout mutation needs. An empty couponCode means no coupon.
 type CartCheckout interface {
-	CheckoutWithDetails(context.Context, uuid.UUID, ports.CheckoutOptions) (*order.Order, error)
+	Checkout(ctx context.Context, owner uuid.UUID, couponCode string) (CheckoutView, error)
 }
 
 type checkoutOwnerKey struct{}
@@ -35,9 +51,9 @@ func inputError(message string) error {
 
 func checkoutError(err error) error {
 	switch {
-	case errors.Is(err, ports.ErrNoActiveCart), errors.Is(err, ports.ErrEmptyCart):
+	case errors.Is(err, ErrCartEmpty):
 		return graphQLError("CART_EMPTY", "no items in the active cart")
-	case errors.Is(err, commerce.ErrInvalid), errors.Is(err, order.ErrInvalidLine):
+	case errors.Is(err, commerce.ErrInvalid):
 		return inputError("invalid checkout")
 	case errors.Is(err, commerce.ErrMissing):
 		return graphQLError("NOT_FOUND", "a checkout item is unavailable")
