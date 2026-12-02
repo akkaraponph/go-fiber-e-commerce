@@ -4,7 +4,7 @@ package middleware
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
 )
 
 const userIDKey = "user_id"
