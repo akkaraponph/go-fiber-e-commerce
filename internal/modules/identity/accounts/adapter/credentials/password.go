@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
 	"sync"
 
 	"github.com/refactorroom/go-fiber-e-commerce/pkg/argon2id"
@@ -27,3 +28,5 @@ func (Argon2) Verify(password, hash string) (bool, error) {
 	}
 	return argon2id.ComparePasswordAndHash(password, hash)
 }
+
+var _ port.Passwords = Argon2{}

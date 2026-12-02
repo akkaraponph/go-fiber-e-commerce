@@ -1,4 +1,4 @@
-package service
+package application
 
 import (
 	"context"
@@ -14,9 +14,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	commerceports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
 )
 
 const accessLifetime = 15 * time.Minute
@@ -25,15 +26,15 @@ const refreshLifetime = 30 * 24 * time.Hour
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_]{3,50}$`)
 
 type Accounts struct {
-	repo      ports.Repository
-	passwords ports.Passwords
-	tx        commerce.Transactor
-	audit     commerce.Auditor
-	oauth     ports.OAuthGateway
-	oauthRepo ports.OAuthRepository
+	repo      port.Repository
+	passwords port.Passwords
+	tx        commerceports.Transactor
+	audit     commerceports.Auditor
+	oauth     port.OAuthGateway
+	oauthRepo port.OAuthRepository
 }
 
-func NewAccountService(r ports.Repository, p ports.Passwords, t commerce.Transactor, a commerce.Auditor, o ports.OAuthGateway, or ports.OAuthRepository) *Accounts {
+func NewAccountService(r port.Repository, p port.Passwords, t commerceports.Transactor, a commerceports.Auditor, o port.OAuthGateway, or port.OAuthRepository) *Accounts {
 	return &Accounts{repo: r, passwords: p, tx: t, audit: a, oauth: o, oauthRepo: or}
 }
 
@@ -46,11 +47,11 @@ func normalizeEmail(s string) (string, error) {
 	return s, nil
 }
 
-func (s *Accounts) Register(ctx context.Context, in ports.Registration) (domain.Account, error) {
+func (s *Accounts) Register(ctx context.Context, in port.Registration) (domain.Account, error) {
 	return s.createAccount(ctx, in, "customer")
 }
 
-func (s *Accounts) BootstrapAdmin(ctx context.Context, in ports.Registration) error {
+func (s *Accounts) BootstrapAdmin(ctx context.Context, in port.Registration) error {
 	_, err := s.createAccount(ctx, in, "admin")
 	if errors.Is(err, commerce.ErrConflict) {
 		account, lookupErr := s.repo.FindEmail(ctx, strings.ToLower(strings.TrimSpace(in.Email)))
@@ -61,7 +62,7 @@ func (s *Accounts) BootstrapAdmin(ctx context.Context, in ports.Registration) er
 	return err
 }
 
-func (s *Accounts) createAccount(ctx context.Context, in ports.Registration, role string) (domain.Account, error) {
+func (s *Accounts) createAccount(ctx context.Context, in port.Registration, role string) (domain.Account, error) {
 	email, err := normalizeEmail(in.Email)
 	a := domain.Account{FirstName: strings.TrimSpace(in.FirstName), LastName: strings.TrimSpace(in.LastName),
 		Username: strings.ToLower(strings.TrimSpace(in.Username)), Email: email, Address: strings.TrimSpace(in.Address),
@@ -79,10 +80,12 @@ func (s *Accounts) createAccount(ctx context.Context, in ports.Registration, rol
 	return a, err
 }
 
-func token() string {
+func token() (string, error) {
 	var value [32]byte
-	rand.Read(value[:])
-	return base64.RawURLEncoding.EncodeToString(value[:])
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(value[:]), nil
 }
 
 func digest(value string) string {
@@ -99,8 +102,16 @@ func validToken(value string) bool {
 }
 
 func (s *Accounts) issue(ctx context.Context, id uuid.UUID, now time.Time) (domain.Grant, error) {
-	out := domain.Grant{AccessToken: token(), RefreshToken: token(), ExpiresIn: int(accessLifetime / time.Second)}
-	err := s.repo.SaveSession(ctx, domain.Session{UserID: id, Token: digest(out.RefreshToken), AccessToken: digest(out.AccessToken),
+	access, err := token()
+	if err != nil {
+		return domain.Grant{}, err
+	}
+	refresh, err := token()
+	if err != nil {
+		return domain.Grant{}, err
+	}
+	out := domain.Grant{AccessToken: access, RefreshToken: refresh, ExpiresIn: int(accessLifetime / time.Second)}
+	err = s.repo.SaveSession(ctx, domain.Session{UserID: id, Token: digest(out.RefreshToken), AccessToken: digest(out.AccessToken),
 		ExpiresAt: now.Add(refreshLifetime), AccessExpiresAt: now.Add(accessLifetime)})
 	if err != nil {
 		return domain.Grant{}, err
@@ -263,3 +274,5 @@ func (s *Accounts) Emails(ctx context.Context, a commerce.Actor, limit, offset i
 	}
 	return s.repo.Emails(ctx, limit, offset)
 }
+
+var _ port.UseCases = (*Accounts)(nil)

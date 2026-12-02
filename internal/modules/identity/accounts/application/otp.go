@@ -1,4 +1,4 @@
-package service
+package application
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
 )
 
 func (s *Accounts) RequestVerification(ctx context.Context, id uuid.UUID) (domain.Challenge, error) {
@@ -111,7 +111,7 @@ func (s *Accounts) SetTwoFactor(ctx context.Context, id uuid.UUID, password stri
 }
 
 // DeliverOne processes one outbox row under a lock; another worker skips it.
-func (s *Accounts) DeliverOne(ctx context.Context, m ports.Mailer) (bool, error) {
+func (s *Accounts) DeliverOne(ctx context.Context, m port.Mailer) (bool, error) {
 	var processed bool
 	err := s.tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		email, err := s.repo.NextEmail(ctx)

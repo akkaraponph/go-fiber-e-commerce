@@ -8,12 +8,16 @@ import (
 	"encoding/base64"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	commerceports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
 )
 
 type OAuth struct {
-	Store
+	postgres.Store
+	Tx       commerceports.Transactor
 	ClientID string
 	Key      []byte
 }
@@ -25,27 +29,27 @@ func (r OAuth) SaveState(ctx context.Context, digest string, s domain.OAuthState
 	return r.Exec(ctx, `INSERT INTO oauth_states (state_hash,user_id,verifier,expires_at) VALUES (?,?,?,?)`, digest, s.UserID, s.Verifier, s.ExpiresAt)
 }
 func (r OAuth) TakeState(ctx context.Context, digest string, owner *uuid.UUID) (domain.OAuthState, error) {
-	return One[domain.OAuthState](r.Store, ctx, `DELETE FROM oauth_states
+	return postgres.One[domain.OAuthState](r.Store, ctx, `DELETE FROM oauth_states
 		WHERE state_hash=? AND user_id IS NOT DISTINCT FROM CAST(? AS uuid) AND expires_at>now()
 		RETURNING user_id,verifier,expires_at`, digest, owner)
 }
 func (r OAuth) FindLink(ctx context.Context, subject string) (uuid.UUID, error) {
 	type row struct{ UserID uuid.UUID }
-	out, err := One[row](r.Store, ctx, `SELECT t.user_id FROM oauth_access_tokens t JOIN oauth_providers p ON t.provider_id=p.id
+	out, err := postgres.One[row](r.Store, ctx, `SELECT t.user_id FROM oauth_access_tokens t JOIN oauth_providers p ON t.provider_id=p.id
 		WHERE p.provider_name='google' AND t.provider_subject=? AND t.deleted_at IS NULL`, subject)
 	return out.UserID, err
 }
 func (r OAuth) SaveLink(ctx context.Context, owner uuid.UUID, t domain.OAuthTokens, allowCreate bool) error {
-	return r.WithinTransaction(ctx, func(ctx context.Context) error {
+	return r.Tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		store := r.Store
 		type provider struct{ ID uuid.UUID }
-		p, err := One[provider](store, ctx, `INSERT INTO oauth_providers (provider_name,client_id)
+		p, err := postgres.One[provider](store, ctx, `INSERT INTO oauth_providers (provider_name,client_id)
 			VALUES ('google',?) ON CONFLICT(provider_name) DO UPDATE SET client_id=excluded.client_id,updated_at=now() RETURNING id`, r.ClientID)
 		if err != nil {
 			return err
 		}
 		if !allowCreate {
-			_, err := One[provider](store, ctx, `SELECT id FROM oauth_access_tokens WHERE user_id=? AND provider_id=?
+			_, err := postgres.One[provider](store, ctx, `SELECT id FROM oauth_access_tokens WHERE user_id=? AND provider_id=?
 				AND provider_subject=? AND deleted_at IS NULL FOR UPDATE`, owner, p.ID, t.Subject)
 			if err != nil {
 				return err
@@ -75,7 +79,7 @@ func (r OAuth) SaveLink(ctx context.Context, owner uuid.UUID, t domain.OAuthToke
 }
 
 func (r OAuth) Unlink(ctx context.Context, id uuid.UUID) error {
-	return r.WithinTransaction(ctx, func(ctx context.Context) error {
+	return r.Tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		store := r.Store
 		if err := store.Change(ctx, `DELETE FROM oauth_access_tokens t USING oauth_providers p
 			WHERE t.provider_id=p.id AND p.provider_name='google' AND t.user_id=?`, id); err != nil {
@@ -99,3 +103,5 @@ func (r OAuth) encrypt(value string) (string, error) {
 	rand.Read(nonce)
 	return base64.RawStdEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(value), nil)), nil
 }
+
+var _ port.OAuthRepository = OAuth{}

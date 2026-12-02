@@ -1,4 +1,4 @@
-package service
+package application
 
 import (
 	"context"
@@ -7,16 +7,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
 )
 
 func (s *Accounts) StartOAuth(ctx context.Context, owner *uuid.UUID) (string, error) {
 	if s.oauth == nil {
 		return "", commerce.ErrUnavailable
 	}
-	state, verifier := token(), token()
-	err := s.oauthRepo.SaveState(ctx, digest(state), domain.OAuthState{
+	state, err := token()
+	if err != nil {
+		return "", err
+	}
+	verifier, err := token()
+	if err != nil {
+		return "", err
+	}
+	err = s.oauthRepo.SaveState(ctx, digest(state), domain.OAuthState{
 		UserID: owner, Verifier: verifier, ExpiresAt: time.Now().Add(10 * time.Minute),
 	})
 	if err != nil {

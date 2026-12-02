@@ -1,23 +1,13 @@
-package ports
+package port
 
 import (
 	"context"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
 )
-
-type Registration struct {
-	FirstName   string `json:"first_name"`
-	LastName    string `json:"last_name"`
-	Email       string `json:"email"`
-	Username    string `json:"username"`
-	Password    string `json:"password"`
-	Address     string `json:"address"`
-	PhoneNumber string `json:"phone_number"`
-}
 
 type Repository interface {
 	Insert(context.Context, domain.Account) (domain.Account, error)

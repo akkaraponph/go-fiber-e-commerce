@@ -5,13 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
 )
 
 // Gateway is the Google OpenID Connect authorization-code adapter.
@@ -84,3 +85,5 @@ func (g Gateway) decode(req *http.Request, out any) error {
 	}
 	return nil
 }
+
+var _ port.OAuthGateway = Gateway{}

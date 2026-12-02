@@ -3,11 +3,12 @@ package smtp
 import (
 	"context"
 	"fmt"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
 	"net"
 	"net/smtp"
 	"time"
 
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
 )
 
 // Mailer delivers learning-project mail to the local SMTP relay.
@@ -52,3 +53,5 @@ func (m Mailer) Send(ctx context.Context, email domain.Email) error {
 	}
 	return client.Quit()
 }
+
+var _ port.Mailer = Mailer{}
