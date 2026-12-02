@@ -87,6 +87,26 @@ TEST_DB_URL='postgres://commerce:local-commerce@127.0.0.1:5432/commerce_test?ssl
 
 ![Hand-drawn overview of the checkout hexagon](docs/hexagonal-architecture.png)
 
-[Open the editable Drawdy board](https://drawdy.io/?canvas=6b0fb9c57d805355beb5ff75) for the overview and detailed checkout slice. Request arrows show calls; source dependencies point toward interfaces and business rules.
+Request arrows show calls; source dependencies point toward interfaces and business rules.
 
 The [HTTP handler](internal/modules/order/adapters/http/order_handler.go) calls the [Storefront port](internal/modules/order/application/ports/storefront.go); the [service](internal/modules/order/application/service/storefront.go) uses a [cart port](internal/modules/order/application/ports/ports.go), [catalog](internal/modules/catalog/api/api.go), [coupon](internal/modules/marketing/api/api.go), repository and transaction contracts. [Composition](internal/modules/order/module.go) connects concrete adapters. The shared [audit use case](internal/core/commerce/commerce.go) shows a replaceable reader. See [architecture](architecture.md) and the [boundary inventory](docs/2026-12-02-boundary-inventory.md) for the full trace and current evidence.
+
+### GraphQL catalog example
+
+The public, read-only GraphQL endpoint is `POST /v1/graphql` on the existing server. Start the app using the configuration and database setup above, then run:
+
+```sh
+curl -sS http://localhost:8080/v1/graphql \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"{ products(limit: 20, offset: 0) { id name basePriceMinor } }"}'
+```
+
+For example, if the database contains a product named `Bag`, the response has this shape (ID and data are examples):
+
+```json
+{"data":{"products":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Bag","basePriceMinor":"1000"}]}}
+```
+
+An empty catalog returns `{"data":{"products":[]}}`. Prices are decimal strings in minor units, preserving 64-bit values. `categoryId` is an optional UUID; `limit` defaults to 20 and accepts 1–100, and `offset` defaults to 0 and must be nonnegative. Explicit null pagination is invalid. Input errors have `BAD_USER_INPUT`; application errors are masked as `INTERNAL`. The example limits request bodies to 1 MiB and query complexity to 1000; these are learning defaults, not production sizing. It does not enable mutations, subscriptions, an IDE, or introspection.
+
+Regenerate the bindings after changing the schema with `go tool gqlgen generate`; run `go test ./internal/adapters/graphql ./internal/architecture`, `go test ./...` and `go build ./...`. PostgreSQL integration checks need a disposable database via `TEST_DB_URL` (see above). Generated files are `internal/adapters/graphql/generated.go` and `models_gen.go`; edit `schema.graphqls` and the handwritten resolver rather than generated bindings.

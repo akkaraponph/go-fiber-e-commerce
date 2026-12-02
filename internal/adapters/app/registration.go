@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/gofiber/fiber/v3"
+	graphqladapter "github.com/refactorroom/go-fiber-e-commerce/internal/adapters/graphql"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
@@ -30,6 +31,7 @@ func Register(app *fiber.App, db *gorm.DB, identity *accounts.Module) {
 	v1 := app.Group("/v1")
 	identity.Register(v1)
 	products := catalog.Register(v1, db)
+	v1.Post("/graphql", graphqladapter.Handler(products))
 	coupons := marketing.Register(v1, db)
 	carts := shoppingcart.RegisterStoreCart(v1, db, products)
 	purchases := order.RegisterStorefront(v1, db, carts, products, coupons)

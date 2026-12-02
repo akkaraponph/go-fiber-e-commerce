@@ -1,0 +1,8 @@
+type Query {
+  products(categoryId: ID, limit: Int = 20, offset: Int = 0): [Product!]!
+}
+type Product {
+  id: ID!
+  name: String!
+  basePriceMinor: String!
+}

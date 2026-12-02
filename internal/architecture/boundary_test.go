@@ -130,7 +130,7 @@ func TestProtectedCoreAndThirdPartyImports(t *testing.T) {
 	if !protected(root) {
 		t.Fatal("core root must be protected")
 	}
-	for _, path := range []string{"github.com/go-sql-driver/mysql", "modernc.org/sqlite", module + "/internal/modules/order/api"} {
+	for _, path := range []string{"github.com/go-sql-driver/mysql", "modernc.org/sqlite", "github.com/99designs/gqlgen/graphql", module + "/internal/modules/order/api"} {
 		if !forbidden(root, path) {
 			t.Errorf("core must not import %s", path)
 		}

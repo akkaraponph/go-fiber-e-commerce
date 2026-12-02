@@ -1,0 +1,12 @@
+schema:
+  - internal/adapters/graphql/schema.graphqls
+exec:
+  filename: internal/adapters/graphql/generated.go
+  package: graphql
+model:
+  filename: internal/adapters/graphql/models_gen.go
+  package: graphql
+resolver:
+  layout: follow-schema
+  dir: internal/adapters/graphql
+  package: graphql
