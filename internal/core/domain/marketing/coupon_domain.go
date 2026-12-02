@@ -3,7 +3,6 @@ package domain
 import (
 	"time"
 
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -27,11 +26,4 @@ var TNCoupon = "coupons"
 // TableName sets the insert table name for Coupon struct
 func (Coupon) TableName() string {
 	return TNCoupon
-}
-
-func (o *Coupon) BeforeCreate(tx *gorm.DB) (err error) {
-	if o.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
-	"gorm.io/gorm"
 )
 
 type USER_STATUS string
@@ -37,13 +35,6 @@ var TNUser = "users"
 
 func (st *User) TableName() string {
 	return TNUser
-}
-
-func (u *User) BeforeCreate(tx *gorm.DB) (err error) {
-	if u.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }
 
 type UpdateUserDomain struct {

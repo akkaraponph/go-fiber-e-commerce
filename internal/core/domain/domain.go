@@ -11,7 +11,7 @@ import (
 )
 
 type BaseModel struct {
-	ID        uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	ID        uuid.UUID  `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
 	CreatedAt time.Time  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`

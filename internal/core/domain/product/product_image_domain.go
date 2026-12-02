@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -24,11 +23,4 @@ var TNProductImage = "product_images"
 // TableName sets the insert table name for ProductImage struct
 func (ProductImage) TableName() string {
 	return TNProductImage
-}
-
-func (pi *ProductImage) BeforeCreate(tx *gorm.DB) (err error) {
-	if pi.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

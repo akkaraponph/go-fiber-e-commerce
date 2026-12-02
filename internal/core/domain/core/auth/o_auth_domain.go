@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -26,13 +25,6 @@ func (OAuthProvider) TableName() string {
 	return TNOAuthProvider
 }
 
-func (o *OAuthProvider) BeforeCreate(tx *gorm.DB) (err error) {
-	if o.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
-}
-
 type OAuthAccessToken struct {
 	domain.BaseModel
 	UserID      uuid.UUID      `json:"user_id" gorm:"not null"`                     // References the User table to link the token to a specific user
@@ -52,13 +44,6 @@ func (OAuthAccessToken) TableName() string {
 	return TNOAuthAccessToken
 }
 
-func (o *OAuthAccessToken) BeforeCreate(tx *gorm.DB) (err error) {
-	if o.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
-}
-
 type OAuthRefreshToken struct {
 	domain.BaseModel
 	UserID       uuid.UUID      `json:"user_id" gorm:"not null"`                     // References the User table to link the token to a specific user
@@ -74,11 +59,4 @@ var TNOAuthRefreshToken = "oauth_refresh_tokens"
 // TableName sets the insert table name for OAuthRefreshToken struct
 func (OAuthRefreshToken) TableName() string {
 	return TNOAuthRefreshToken
-}
-
-func (o *OAuthRefreshToken) BeforeCreate(tx *gorm.DB) (err error) {
-	if o.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

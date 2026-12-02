@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -25,11 +24,4 @@ var TNRefreshToken = "refresh_tokens"
 // TableName sets the insert table name for RefreshToken struct
 func (RefreshToken) TableName() string {
 	return TNRefreshToken
-}
-
-func (u *RefreshToken) BeforeCreate(tx *gorm.DB) (err error) {
-	if u.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

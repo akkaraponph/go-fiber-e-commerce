@@ -36,7 +36,7 @@ The diagram shows intended module composition. In the current code, `AppContaine
 | `internal/modules/order` | Order bounded context | Order, item, inventory, billing, and shipping models; protobuf source definitions under `adapters/proto`. |
 | `internal/modules/shopping_cart` | Shopping-cart bounded context | Cart and cart-item models. |
 | `pkg/configs` | Runtime configuration and Fiber setup | Loads `.env`/environment values and constructs Fiber middleware. |
-| `pkg/helpers`, `pkg/utils`, `pkg/uuidv7`, `pkg/logs` | Shared supporting code | HTTP helpers, pagination, conversions, UUID generation, and logging utilities. |
+| `pkg/helpers`, `pkg/utils`, `pkg/logs` | Shared supporting code | HTTP helpers, pagination, conversions, and logging utilities. |
 
 All code under `internal/` belongs to the root Go module. These modules are packages within one process, not independently deployed services or nested Go modules.
 

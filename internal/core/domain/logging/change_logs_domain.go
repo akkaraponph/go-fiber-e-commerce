@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
-	"gorm.io/gorm"
 )
 
 // LogEntry represents a structured log entry for logging purposes.
@@ -36,14 +34,6 @@ var TNChangeLogs = "change_logs"
 // TableName sets the insert table name for ChangeLogs struct
 func (ChangeLogs) TableName() string {
 	return TNChangeLogs
-}
-
-// BeforeCreate generates a unique ID before a new ChangeLogs entry is created.
-func (cl *ChangeLogs) BeforeCreate(tx *gorm.DB) (err error) {
-	if cl.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }
 
 // NewChangeLog creates a new ChangeLogs instance with the current timestamp.

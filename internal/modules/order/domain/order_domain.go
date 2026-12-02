@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -26,11 +25,4 @@ var TNOrder = "orders"
 // TableName sets the insert table name for Order struct
 func (Order) TableName() string {
 	return TNOrder
-}
-
-func (o *Order) BeforeCreate(tx *gorm.DB) (err error) {
-	if o.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

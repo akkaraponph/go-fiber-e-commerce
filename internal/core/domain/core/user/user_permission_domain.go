@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
-	"gorm.io/gorm"
 )
 
 type UserPermission struct {
@@ -22,11 +20,4 @@ var TNUserPermission = "user_permissions"
 // TableName sets the insert table name for UserPermission struct
 func (UserPermission) TableName() string {
 	return TNUserPermission
-}
-
-func (u *UserPermission) BeforeCreate(tx *gorm.DB) (err error) {
-	if u.ID, err = uuidv7.GenerateUUIDv7(); err != nil {
-		return err
-	}
-	return nil
 }

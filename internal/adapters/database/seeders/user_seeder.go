@@ -6,7 +6,7 @@ import (
 	domain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain"
 	userDomain "github.com/billowdev/go-fiber-e-commerce/internal/core/domain/core/user"
 	"github.com/billowdev/go-fiber-e-commerce/pkg/argon2id"
-	"github.com/billowdev/go-fiber-e-commerce/pkg/uuidv7"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -18,7 +18,7 @@ func SeedPassword(password string) string {
 var SEED_USER = []userDomain.User{
 	{
 		BaseModel: domain.BaseModel{
-			ID:        uuidv7.MustParseToUUIDv7("019237ed-062f-7884-8787-89f0fa7c038f"),
+			ID:        uuid.MustParse("019237ed-062f-7884-8787-89f0fa7c038f"),
 			UpdatedAt: time.Now(),
 		},
 		FirstName:        "John",
