@@ -1,9 +1,10 @@
 # Modular monolith and hexagonal modules
 
-The application is one modular monolith made of bounded-context modules under
-`internal/modules/<group>/<module>`. A module owns its business rules and its persistence. Each
-follows Ports & Adapters and uses only the folders it needs. Add a folder when it earns its place; do
-not scaffold empty directories.
+The application is one modular monolith. Storefront and engagement bounded-context modules live
+under `internal/modules/<group>/<module>`. Accounts core lives alongside the shared application
+packages under `internal/application/{domain,ports,services}/accounts`, with its I/O adapters and
+composition root under `internal/adapters/accounts`. Each context owns its business rules and
+persistence. Follow Ports & Adapters and use only the folders a context needs.
 
 ```text
 internal/modules/<group>/<module>/
@@ -13,7 +14,7 @@ internal/modules/<group>/<module>/
 ├── application/        — use-case orchestration (package application)
 ├── adapter/            — all I/O
 │   ├── http/           — handler.go (a Handler with one method per endpoint, no paths) and routes.go (Routes() []route.Group, no logic)
-│   ├── repository/     — database repositories (package repository); models/ holds GORM models
+│   ├── repository/     — database repositories (package repository)
 │   ├── <provider>client/ — adapts another module's api/ to a port this module owns
 │   └── <integration>/  — small outbound integrations such as payment
 ├── api/                — published contract other modules may import (interfaces, value types, errors)
@@ -21,8 +22,12 @@ internal/modules/<group>/<module>/
 └── migrations/, seed/  — optional module-owned schema and seed data
 ```
 
-Groups: `identity/accounts`, `storefront/{catalog,shopping_cart,order}`,
-`engagement/{marketing,reviews}`.
+Modules: `storefront/{catalog,shopping_cart,order}`, `engagement/{marketing,reviews}`, and accounts.
+
+Accounts uses `domain/accounts` (`package accounts`), `ports/accounts` (`package ports`) and
+`services/accounts` (`package service`). Its `internal/adapters/accounts` composition root wires
+the HTTP, repository and credential adapters to these ports. Authentication uses signed JWT access
+tokens and rotating refresh tokens.
 
 ## Dependency direction
 
@@ -39,14 +44,15 @@ Groups: `identity/accounts`, `storefront/{catalog,shopping_cart,order}`,
 - The consuming module declares the interface it needs in its own `port/` and adapts the provider's
   `api/` in `adapter/<provider>client/`, injected by the router. See
   [`order/adapter/catalogclient`](../../internal/modules/storefront/order/adapter/catalogclient/client.go).
-- Persistence models stay in the module's `adapter/repository/models/` and are never imported elsewhere.
+- Shared GORM persistence models and `schema.sql` live in `internal/platform/database/models` and may only be imported by repositories, composition roots, and platform database code (never by `domain/`, `port/`, `application/`, or `internal/application/`).
 - Asynchronous communication would use domain events published by the module; none exist yet.
 
 ## What lives outside modules
 
-`internal/application/{domain,ports,services}/commerce` is the shared kernel: errors, permissions,
-`Actor`, the transaction and audit contracts and the audit recorder. Every module may import it; it
-imports nothing in `internal/modules`, `internal/adapters`, or `internal/platform`.
+`internal/application/{domain,ports,services}/commerce` is the shared commerce kernel: errors,
+permissions, `Actor`, transaction and audit contracts, and the audit recorder. Every module and the
+accounts core may import it. The commerce kernel and accounts core import nothing from
+`internal/modules`, `internal/adapters`, or `internal/platform`.
 
 `internal/adapters` holds only:
 
@@ -64,13 +70,16 @@ imports nothing in `internal/modules`, `internal/adapters`, or `internal/platfor
 
 `internal/platform/tasks/riverqueue` is the River background-job adapter (clients, lifecycle, transactional `Enqueue`, migration step); see its [README](../../internal/platform/tasks/riverqueue/README.md).
 
-`internal/platform/database` owns the connection and migration runner. Modules contribute `Migrate` steps; `schema.sql` stays shared. Its `postgres` package supplies `Store`, context transaction selection, query helpers, and PostgreSQL error translation; `postgres/transactor` and `postgres/audit` implement the shared kernel transaction and audit ports. Platform database packages do not import modules. Module repositories and composition may import platform infrastructure; module domain, port, application, and the shared kernel may not. `internal/shared` remains framework-independent.
+`internal/platform/database` owns the connection, migration runner, and `models/` (shared GORM models and `schema.sql`). Modules contribute `Migrate` steps. Its `postgres` package supplies `Store`, context transaction selection, query helpers, and PostgreSQL error translation; `postgres/transactor` and `postgres/audit` implement the shared kernel transaction and audit ports. Platform database packages do not import modules. Module repositories and composition, plus the accounts adapter and composition root, may import platform infrastructure; module domain, port, application, the shared kernel, and accounts core may not. `internal/shared` remains framework-independent.
 
-Anything used by exactly one module belongs in that module's `adapter/`.
+Anything used by exactly one module belongs in that module's `adapter/`. Accounts is organized with
+the shared application packages, so its adapters and composition root are in `internal/adapters/accounts`.
 
 ## Enforcement
 
-`internal/architecture_test.go` runs `go list` and fails on a forbidden direct import: a module's
-`domain`/`port`/`application` importing a framework, database driver, `internal/platform` or `internal/adapters`; a module
-importing another module's non-`api` package; the shared REST `route`/`handlers`/`routers` importing a module (and `route` importing anything in the repository); the kernel importing modules, adapters, platform or database frameworks; platform database importing modules; the GraphQL
-transport importing a module; or a persistence model imported outside its module.
+`internal/architecture_test.go` runs `go list` and fails on forbidden direct imports: a module's
+`domain`/`port`/`application` or anything under `internal/application` importing a framework,
+database driver, `internal/platform` or `internal/adapters`; a module importing another module's
+non-`api` package; the shared REST `route`/`handlers`/`routers` importing a module or accounts
+adapter (and `route` importing anything in the repository); platform database importing modules;
+the GraphQL transport importing a module; or any module-local persistence model imported outside its owning module.
