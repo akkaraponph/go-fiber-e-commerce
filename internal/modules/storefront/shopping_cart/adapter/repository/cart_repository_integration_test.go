@@ -8,9 +8,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/port"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
 	pgdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"

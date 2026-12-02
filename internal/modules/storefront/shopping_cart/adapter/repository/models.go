@@ -2,8 +2,8 @@ package repository
 
 import (
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/models"
 )
 
 func itemToModel(i *domain.CartItem) *models.CartItemModel {

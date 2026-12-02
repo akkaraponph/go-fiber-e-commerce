@@ -13,10 +13,10 @@ import (
 	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/adapter/http"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/adapter/payment"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/adapter/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/adapter/repository/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/application"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/port"
 	cartapi "github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/api"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
 	"gorm.io/gorm"
 )

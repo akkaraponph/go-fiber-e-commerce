@@ -8,10 +8,10 @@ import (
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/route"
 	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/http"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/api"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/application"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/port"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
 	"gorm.io/gorm"
 )

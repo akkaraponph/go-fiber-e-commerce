@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/adapter/repository/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/api"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/port"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/models"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
