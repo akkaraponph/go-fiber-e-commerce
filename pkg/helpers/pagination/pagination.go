@@ -11,6 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // NewPagSuccessResponse constructs a paginated API success response with a message and data.
@@ -217,6 +218,12 @@ func (p *PaginationParams[FilterType]) GetSort() string {
 	return NewOrderBy(SortParams{Sort: p.Sort, Order: p.Order})
 }
 
+// GetOrderBy returns a structured, allowlisted GORM order clause. Prefer this
+// over passing GetSort() to GORM's raw string Order API.
+func (p *PaginationParams[FilterType]) GetOrderBy() clause.OrderBy {
+	return safeOrderByClause(p.Sort, p.Order)
+}
+
 // GetAPIEndpoint constructs the full API endpoint URL based on the current request context.
 //
 // This function retrieves the original URL of the request, omitting any query string, and
@@ -284,7 +291,7 @@ func Paginate[FT any, T any](p PaginationParams[FT], query *gorm.DB) (Pagination
 	p.TotalRows = totalRows
 	p.TotalPages = int(math.Ceil(float64(totalRows) / float64(p.GetLimit())))
 
-	if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetSort()).Find(&value).Error; err != nil {
+	if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetOrderBy()).Find(&value).Error; err != nil {
 		return Pagination[T]{}, err
 
 	}
@@ -356,7 +363,7 @@ func PaginateBatchProcessing[F any, T any](p PaginationParams[F], query *gorm.DB
 			}
 
 			// Fetch the batch of records
-			if err := query.Offset(offset).Limit(limit).Order(p.GetSort()).Find(&batchResults).Error; err != nil {
+			if err := query.Offset(offset).Limit(limit).Order(p.GetOrderBy()).Find(&batchResults).Error; err != nil {
 				return PaginationBatchProcessingResponse[T]{}, err
 			}
 
@@ -365,7 +372,7 @@ func PaginateBatchProcessing[F any, T any](p PaginationParams[F], query *gorm.DB
 		}
 	} else {
 		// If limit <= limitor, handle normally with a single query
-		if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetSort()).Find(&results).Error; err != nil {
+		if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetOrderBy()).Find(&results).Error; err != nil {
 			return PaginationBatchProcessingResponse[T]{}, err
 		}
 	}
@@ -443,7 +450,7 @@ func PaginateBatchProcessingSync[F any, T any](p PaginationParams[F], query *gor
 		}
 
 		// Fetch the batch of records
-		if err := query.Offset(offset).Limit(limit).Order(p.GetSort()).Find(&batchResults).Error; err != nil {
+		if err := query.Offset(offset).Limit(limit).Order(p.GetOrderBy()).Find(&batchResults).Error; err != nil {
 			errChan <- err
 			return
 		}
@@ -475,7 +482,7 @@ func PaginateBatchProcessingSync[F any, T any](p PaginationParams[F], query *gor
 			// No errors, continue
 		}
 	} else {
-		if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetSort()).Find(&results).Error; err != nil {
+		if err := query.Offset(p.GetOffset()).Limit(p.GetLimit()).Order(p.GetOrderBy()).Find(&results).Error; err != nil {
 			return PaginationBatchProcessingResponse[T]{}, err
 		}
 	}

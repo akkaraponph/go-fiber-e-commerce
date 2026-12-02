@@ -1,6 +1,10 @@
 package pagination
 
-import "strings"
+import (
+	"strings"
+
+	"gorm.io/gorm/clause"
+)
 
 type PaginationBatchProcessingResponse[T any] struct {
 	Links      PaginationLinks `json:"links"`
@@ -76,6 +80,17 @@ func NewOrderBy(params SortParams) string {
 		return order
 	}
 	return "id DESC"
+}
+
+// safeOrderByClause converts the fixed allowlisted order expression into a
+// structured GORM clause so it is quoted as an identifier, not parsed as SQL.
+func safeOrderByClause(sort, order string) clause.OrderBy {
+	expression := NewOrderBy(SortParams{Sort: sort, Order: order})
+	parts := strings.Fields(expression)
+	return clause.OrderBy{Columns: []clause.OrderByColumn{{
+		Column: clause.Column{Name: parts[0]},
+		Desc:   parts[1] == "DESC",
+	}}}
 }
 
 type PaginationResponseSwagger[T any] struct {

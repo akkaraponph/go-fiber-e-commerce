@@ -32,17 +32,17 @@ func TestSortExpressionsAreSafeInGeneratedSQL(t *testing.T) {
 	cases := []struct {
 		sort, order, want string
 	}{
-		{"created_at", "asc", "created_at ASC"},
-		{"updated_at desc", "", "updated_at DESC"},
-		{"unknown", "ASC", "id DESC"},
-		{"id; DROP TABLE users;--", "ASC", "id DESC"},
-		{"id", "DESC; DROP TABLE users", "id DESC"},
-		{"id DESC, pg_sleep(1)", "", "id DESC"},
+		{"created_at", "asc", `"created_at"`},
+		{"updated_at desc", "", `"updated_at" DESC`},
+		{"unknown", "ASC", `"id" DESC`},
+		{"id; DROP TABLE users;--", "ASC", `"id" DESC`},
+		{"id", "DESC; DROP TABLE users", `"id" DESC`},
+		{"id DESC, pg_sleep(1)", "", `"id" DESC`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.sort+"/"+tc.order, func(t *testing.T) {
 			p := PaginationParams[struct{}]{Sort: tc.sort, Order: tc.order}
-			query := db.Table("items").Order(p.GetSort()).Find(&[]struct{}{})
+			query := db.Table("items").Order(p.GetOrderBy()).Find(&[]struct{}{})
 			if query.Error != nil {
 				t.Fatal(query.Error)
 			}
