@@ -4,7 +4,21 @@
 
 This repository is a Go modular monolith built around Fiber v3 and Hexagonal Architecture (Ports and Adapters). It is one application and one Go module. Business capabilities are organized under `internal/modules/`; HTTP, database, and other external integrations are adapters around the application core.
 
-The current structure is an architectural starting point. The order and shopping-cart modules currently contain domain models, and order also contains protobuf definitions. Their application use cases, persistence ports/adapters, and HTTP handlers are not implemented or registered yet.
+Each module under `internal/modules/<name>` follows the same hexagonal layout:
+
+```text
+<name>/
+  module.go                 # Register(router, db): wires adapters -> service
+  domain/                   # entities (no Fiber/HTTP types)
+  application/
+    ports/                  # inbound service interface + outbound repository interface
+    service/                # use cases implementing the inbound port
+  adapters/
+    http/                   # Fiber driving adapter
+    persistence/            # GORM driven adapter
+```
+
+Order (`/v1/orders`) and shopping cart (`/v1/carts`) have a minimal create/get(/list/add-item) slice registered from `internal/adapters/app`. Order and cart models are in the migration list. The domain structs still carry GORM tags, so the domain is not yet fully persistence-free.
 
 ## Runtime shape
 
