@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/api"
@@ -44,7 +44,7 @@ func (r *cartRepository) Create(ctx context.Context, c *domain.Cart) error {
 		}
 		m := &CartModel{ID: c.ID, UserID: c.UserID, Status: c.Status}
 		if err := tx.Omit("Items").Create(m).Error; err != nil {
-			return pgstore.Error(err)
+			return repository.Error(err)
 		}
 		*c = *m.toDomain()
 		return nil
@@ -114,7 +114,7 @@ func (r *cartRepository) AddItem(ctx context.Context, item *domain.CartItem) err
 		}
 		m := itemToModel(item)
 		if err := tx.Create(m).Error; err != nil {
-			return pgstore.Error(err)
+			return repository.Error(err)
 		}
 		*item = m.toDomain()
 		return nil

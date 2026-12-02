@@ -1,4 +1,4 @@
-package persistence
+package repository
 
 import (
 	"context"
@@ -8,14 +8,13 @@ import (
 	"encoding/base64"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 )
 
 type OAuth struct {
-	pgstore.Store
+	Store
 	ClientID string
 	Key      []byte
 }
@@ -27,13 +26,13 @@ func (r OAuth) SaveState(ctx context.Context, digest string, s domain.OAuthState
 	return r.Exec(ctx, `INSERT INTO oauth_states (state_hash,user_id,verifier,expires_at) VALUES (?,?,?,?)`, digest, s.UserID, s.Verifier, s.ExpiresAt)
 }
 func (r OAuth) TakeState(ctx context.Context, digest string, owner *uuid.UUID) (domain.OAuthState, error) {
-	return pgstore.One[domain.OAuthState](r.Store, ctx, `DELETE FROM oauth_states
+	return One[domain.OAuthState](r.Store, ctx, `DELETE FROM oauth_states
 		WHERE state_hash=? AND user_id IS NOT DISTINCT FROM CAST(? AS uuid) AND expires_at>now()
 		RETURNING user_id,verifier,expires_at`, digest, owner)
 }
 func (r OAuth) FindLink(ctx context.Context, subject string) (uuid.UUID, error) {
 	type row struct{ UserID uuid.UUID }
-	out, err := pgstore.One[row](r.Store, ctx, `SELECT t.user_id FROM oauth_access_tokens t JOIN oauth_providers p ON t.provider_id=p.id
+	out, err := One[row](r.Store, ctx, `SELECT t.user_id FROM oauth_access_tokens t JOIN oauth_providers p ON t.provider_id=p.id
 		WHERE p.provider_name='google' AND t.provider_subject=? AND t.deleted_at IS NULL`, subject)
 	return out.UserID, err
 }
@@ -41,13 +40,13 @@ func (r OAuth) SaveLink(ctx context.Context, owner uuid.UUID, t domain.OAuthToke
 	return transactors.NewTransactorRepo(r.DB).WithinTransaction(ctx, func(ctx context.Context) error {
 		store := r.Store
 		type provider struct{ ID uuid.UUID }
-		p, err := pgstore.One[provider](store, ctx, `INSERT INTO oauth_providers (provider_name,client_id)
+		p, err := One[provider](store, ctx, `INSERT INTO oauth_providers (provider_name,client_id)
 			VALUES ('google',?) ON CONFLICT(provider_name) DO UPDATE SET client_id=excluded.client_id,updated_at=now() RETURNING id`, r.ClientID)
 		if err != nil {
 			return err
 		}
 		if !allowCreate {
-			_, err := pgstore.One[provider](store, ctx, `SELECT id FROM oauth_access_tokens WHERE user_id=? AND provider_id=?
+			_, err := One[provider](store, ctx, `SELECT id FROM oauth_access_tokens WHERE user_id=? AND provider_id=?
 				AND provider_subject=? AND deleted_at IS NULL FOR UPDATE`, owner, p.ID, t.Subject)
 			if err != nil {
 				return err

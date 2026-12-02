@@ -4,21 +4,21 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing/domain"
 )
 
-type Repository struct{ pgstore.Store }
+type Repository struct{ repository.Store }
 
 func (r Repository) Insert(ctx context.Context, c domain.Coupon) (domain.Coupon, error) {
-	return pgstore.One[domain.Coupon](r.Store, ctx, `INSERT INTO coupons (code,description,discount_type,discount_value,start_date,end_date,created_by)
+	return repository.One[domain.Coupon](r.Store, ctx, `INSERT INTO coupons (code,description,discount_type,discount_value,start_date,end_date,created_by)
 		VALUES (?,?,?,?,?,?,?) RETURNING *`, c.Code, c.Description, c.DiscountType, c.DiscountValue, c.StartDate, c.EndDate, c.CreatedBy)
 }
 func (r Repository) List(ctx context.Context, limit, offset int) ([]domain.Coupon, error) {
-	return pgstore.Many[domain.Coupon](r.Store, ctx, `SELECT * FROM coupons WHERE deleted_at IS NULL ORDER BY created_at DESC,id LIMIT ? OFFSET ?`, limit, offset)
+	return repository.Many[domain.Coupon](r.Store, ctx, `SELECT * FROM coupons WHERE deleted_at IS NULL ORDER BY created_at DESC,id LIMIT ? OFFSET ?`, limit, offset)
 }
 func (r Repository) Active(ctx context.Context, code string) (domain.Coupon, error) {
-	return pgstore.One[domain.Coupon](r.Store, ctx, `SELECT * FROM coupons
+	return repository.One[domain.Coupon](r.Store, ctx, `SELECT * FROM coupons
 		WHERE code=? AND deleted_at IS NULL AND now()>=start_date AND now()<end_date FOR SHARE`, code)
 }
 func (r Repository) Archive(ctx context.Context, id uuid.UUID) error {

@@ -12,12 +12,11 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/credentials"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/google"
 	httpadapter "github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/http"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/persistence"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/smtp"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/service"
@@ -37,7 +36,7 @@ type Module struct {
 }
 
 func New(db *gorm.DB, o Options) (*Module, error) {
-	store := pgstore.Store{DB: db}
+	store := repository.Store{DB: db}
 	var gateway ports.OAuthGateway
 	var tokens ports.OAuthRepository
 	if o.GoogleClientID != "" || o.GoogleSecret != "" || o.GoogleRedirect != "" || o.OAuthTokenKey != "" {
@@ -50,7 +49,7 @@ func New(db *gorm.DB, o Options) (*Module, error) {
 		}
 		client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		gateway = google.Gateway{ClientID: o.GoogleClientID, ClientSecret: o.GoogleSecret, RedirectURI: o.GoogleRedirect, Client: client}
-		tokens = persistence.OAuth{Store: store, Key: key, ClientID: o.GoogleClientID}
+		tokens = repository.OAuth{Store: store, Key: key, ClientID: o.GoogleClientID}
 	}
 	if o.SMTPAddress != "" {
 		_, _, addrErr := net.SplitHostPort(o.SMTPAddress)
@@ -59,7 +58,7 @@ func New(db *gorm.DB, o Options) (*Module, error) {
 			return nil, errors.New("SMTP_ADDRESS requires a host:port and a valid MAIL_FROM")
 		}
 	}
-	return &Module{Service: service.New(persistence.Repository{Store: store}, credentials.Argon2{},
+	return &Module{Service: service.New(repository.Repository{Store: store}, credentials.Argon2{},
 		transactors.NewTransactorRepo(db), commerce.NewAuditRecorder(store), gateway, tokens), options: o}, nil
 }
 

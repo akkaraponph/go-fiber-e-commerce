@@ -20,7 +20,7 @@ The picture is a logical view of the checkout flow. It does not describe deploym
 | Application service | Runs a use case and coordinates the work it needs. | [Catalog service](../internal/modules/catalog/application/service/service.go), [Storefront service](../internal/modules/order/application/service/storefront.go) |
 | Domain | Holds business concepts and rules for its module. | [Order domain](../internal/modules/order/domain/order_domain.go) |
 | Port | Names a capability the caller needs, using Go interfaces. | [Storefront and repository ports](../internal/modules/order/application/ports/storefront.go), [catalog ports](../internal/modules/catalog/application/ports/ports.go) |
-| Driven adapter | Connects a port to storage or another system. | [Order persistence adapter](../internal/modules/order/adapters/persistence/order_repository.go), [cart client adapter](../internal/modules/order/adapters/cartclient/client.go), [PostgreSQL store](../internal/adapters/pgstore/store.go) |
+| Driven adapter | Connects a port to storage or another system. | [Order persistence adapter](../internal/modules/order/adapters/persistence/order_repository.go), [cart client adapter](../internal/modules/order/adapters/cartclient/client.go), [PostgreSQL store](../internal/adapters/repository/store.go) |
 | Composition | Creates concrete services and adapters, then connects them. | [Order module](../internal/modules/order/module.go), [application registration](../internal/adapters/app/registration.go) |
 
 An interface is a small contract. For example, the order service can ask for a cart checkout snapshot through its `CartReader` contract. The `cartclient` adapter translates that call to the shopping cart module's public API. The order service does not need to know how the cart stores its rows.
@@ -92,7 +92,7 @@ Read the [architecture reference](../architecture.md#trace-checkout) for more de
 
 ## What belongs in `internal/core`?
 
-The [audit recorder](../internal/core/commerce/audit.go) is a shared capability used by accounts, catalog, marketing, orders, and reviews. Its job is to validate the actor ID, entity ID, entity type, and action, then pass the event and the caller's transaction context to an `AuditWriter`. The [PostgreSQL adapter](../internal/adapters/pgstore/store.go) writes the event to `change_logs`. If the write fails, the calling use case can return the error and roll back its transaction.
+The [audit recorder](../internal/core/commerce/audit.go) is a shared capability used by accounts, catalog, marketing, orders, and reviews. Its job is to validate the actor ID, entity ID, entity type, and action, then pass the event and the caller's transaction context to an `AuditWriter`. The [PostgreSQL adapter](../internal/adapters/repository/store.go) writes the event to `change_logs`. If the write fails, the calling use case can return the error and roll back its transaction.
 
 The [audit read use case](../internal/core/commerce/commerce.go) checks the actor's `audit:read` permission before reading through `AuditReader`. The two interfaces let the core tests exercise recording and reading without a database.
 

@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/transactors"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
@@ -27,7 +27,7 @@ func (r *orderRepository) conn(ctx context.Context) *gorm.DB {
 func (r *orderRepository) Create(ctx context.Context, o *domain.Order) error {
 	m := toModel(o)
 	if err := r.conn(ctx).Create(m).Error; err != nil {
-		return pgstore.Error(err)
+		return repository.Error(err)
 	}
 	*o = *m.toDomain()
 	return nil

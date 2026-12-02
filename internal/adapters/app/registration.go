@@ -4,7 +4,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	graphqladapter "github.com/refactorroom/go-fiber-e-commerce/internal/adapters/graphql"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
@@ -37,7 +37,7 @@ func Register(app *fiber.App, db *gorm.DB, identity *accounts.Module) {
 	v1.Post("/graphql", graphqladapter.Handler(products, orders))
 	reviews.Register(v1, db, orders)
 
-	audit := pgstore.Store{DB: db}
+	audit := repository.Store{DB: db}
 	v1.Get("/admin/audit", middleware.RequireUser(), func(c fiber.Ctx) error {
 		limit, offset := web.Page(c)
 		rows, err := commerce.ListAudit(c.Context(), audit, web.Actor(c), limit, offset)

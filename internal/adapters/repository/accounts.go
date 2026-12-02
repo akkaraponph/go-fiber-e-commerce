@@ -1,4 +1,4 @@
-package persistence
+package repository
 
 import (
 	"context"
@@ -6,31 +6,30 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 )
 
-type Repository struct{ pgstore.Store }
+type Repository struct{ Store }
 
 func (r Repository) Insert(ctx context.Context, a domain.Account) (domain.Account, error) {
-	return pgstore.One[domain.Account](r.Store, ctx, `INSERT INTO users
+	return One[domain.Account](r.Store, ctx, `INSERT INTO users
 		(first_name,last_name,role_id,address,phone_number,email,username,password,status,two_factor_enabled,created_at,updated_at)
 		VALUES (?,?,?,?,?,?,?,?,?,false,now(),now()) RETURNING *`,
 		a.FirstName, a.LastName, a.RoleID, a.Address, a.PhoneNumber, a.Email, a.Username, a.Password, a.Status)
 }
 func (r Repository) FindEmail(ctx context.Context, email string) (domain.Account, error) {
-	return pgstore.One[domain.Account](r.Store, ctx, `SELECT * FROM users WHERE lower(email)=? AND deleted_at IS NULL`, email)
+	return One[domain.Account](r.Store, ctx, `SELECT * FROM users WHERE lower(email)=? AND deleted_at IS NULL`, email)
 }
 func (r Repository) Find(ctx context.Context, id uuid.UUID) (domain.Account, error) {
-	return pgstore.One[domain.Account](r.Store, ctx, `SELECT * FROM users WHERE id=? AND deleted_at IS NULL`, id)
+	return One[domain.Account](r.Store, ctx, `SELECT * FROM users WHERE id=? AND deleted_at IS NULL`, id)
 }
 func (r Repository) SetLastLogin(ctx context.Context, id uuid.UUID) error {
 	return r.Change(ctx, `UPDATE users SET last_login=now(),updated_at=now() WHERE id=? AND status='active' AND deleted_at IS NULL`, id)
 }
 func (r Repository) Actor(ctx context.Context, id uuid.UUID) (commerce.Actor, error) {
 	type row struct{ Permission string }
-	rows, err := pgstore.Many[row](r.Store, ctx, `SELECT COALESCE(p.permission,'') AS permission
+	rows, err := Many[row](r.Store, ctx, `SELECT COALESCE(p.permission,'') AS permission
 		FROM users u LEFT JOIN user_roles r ON u.role_id=r.id AND r.deleted_at IS NULL
 		LEFT JOIN user_permissions p ON r.id=p.role_id AND p.deleted_at IS NULL
 		  AND p.permission_type='allow' AND p.effective_date<=now()
@@ -68,14 +67,14 @@ const profileFields = `id,user_id,profile_picture,preferences::text AS preferenc
 	to_char(date_of_birth,'YYYY-MM-DD') AS date_of_birth,social_media_links::text AS social_media_links`
 
 func (r Repository) Profile(ctx context.Context, id uuid.UUID) (domain.Profile, error) {
-	p, err := pgstore.One[profileRow](r.Store, ctx, `SELECT `+profileFields+` FROM user_profiles WHERE user_id=? AND deleted_at IS NULL`, id)
+	p, err := One[profileRow](r.Store, ctx, `SELECT `+profileFields+` FROM user_profiles WHERE user_id=? AND deleted_at IS NULL`, id)
 	if err == commerce.ErrMissing {
 		return domain.Profile{UserID: id, Preferences: json.RawMessage("{}"), SocialMediaLinks: json.RawMessage("{}")}, nil
 	}
 	return p.toDomain(), err
 }
 func (r Repository) SaveProfile(ctx context.Context, p domain.Profile) (domain.Profile, error) {
-	row, err := pgstore.One[profileRow](r.Store, ctx, `INSERT INTO user_profiles
+	row, err := One[profileRow](r.Store, ctx, `INSERT INTO user_profiles
 		(user_id,profile_picture,preferences,date_of_birth,social_media_links) VALUES (?,?,CAST(? AS jsonb),CAST(? AS date),CAST(? AS jsonb))
 		ON CONFLICT(user_id) DO UPDATE SET profile_picture=excluded.profile_picture,preferences=excluded.preferences,
 		date_of_birth=excluded.date_of_birth,social_media_links=excluded.social_media_links,updated_at=now(),deleted_at=NULL
@@ -84,7 +83,7 @@ func (r Repository) SaveProfile(ctx context.Context, p domain.Profile) (domain.P
 }
 func (r Repository) Roles(ctx context.Context) ([]domain.Role, error) {
 	type roleRow struct{ ID, RoleName, Description, Permissions string }
-	rows, err := pgstore.Many[roleRow](r.Store, ctx, `SELECT r.id,r.role_name,r.description,
+	rows, err := Many[roleRow](r.Store, ctx, `SELECT r.id,r.role_name,r.description,
 		COALESCE(json_agg(p.permission ORDER BY p.permission) FILTER (WHERE p.permission IS NOT NULL),'[]')::text AS permissions
 		FROM user_roles r LEFT JOIN user_permissions p ON r.id=p.role_id AND p.deleted_at IS NULL
 			AND p.permission_type='allow' AND p.effective_date<=now()
@@ -118,13 +117,13 @@ func (r Repository) SaveSession(ctx context.Context, s domain.Session) error {
 }
 func (r Repository) AccessOwner(ctx context.Context, digest string) (uuid.UUID, error) {
 	type row struct{ UserID uuid.UUID }
-	out, err := pgstore.One[row](r.Store, ctx, `SELECT user_id FROM refresh_tokens
+	out, err := One[row](r.Store, ctx, `SELECT user_id FROM refresh_tokens
 		WHERE access_token=? AND NOT used AND access_expires_at>now() AND deleted_at IS NULL`, digest)
 	return out.UserID, err
 }
 func (r Repository) UseRefresh(ctx context.Context, digest string) (uuid.UUID, error) {
 	type row struct{ UserID uuid.UUID }
-	out, err := pgstore.One[row](r.Store, ctx, `UPDATE refresh_tokens t SET used=true,updated_at=now()
+	out, err := One[row](r.Store, ctx, `UPDATE refresh_tokens t SET used=true,updated_at=now()
 		FROM users u WHERE t.token=? AND NOT t.used AND t.expires_at>now() AND t.deleted_at IS NULL
 		AND u.id=t.user_id AND u.status='active' AND u.deleted_at IS NULL RETURNING t.user_id`, digest)
 	return out.UserID, err
@@ -133,12 +132,12 @@ func (r Repository) Revoke(ctx context.Context, id uuid.UUID, digest string) err
 	return r.Exec(ctx, `UPDATE refresh_tokens SET used=true,updated_at=now() WHERE user_id=? AND token=? AND NOT used`, id, digest)
 }
 func (r Repository) LockAccount(ctx context.Context, id uuid.UUID) error {
-	_, err := pgstore.One[domain.Account](r.Store, ctx, `SELECT id FROM users WHERE id=? AND status='active' AND deleted_at IS NULL FOR UPDATE`, id)
+	_, err := One[domain.Account](r.Store, ctx, `SELECT id FROM users WHERE id=? AND status='active' AND deleted_at IS NULL FOR UPDATE`, id)
 	return err
 }
 func (r Repository) LastChallenge(ctx context.Context, id uuid.UUID, purpose string) (time.Time, error) {
 	type row struct{ CreatedAt time.Time }
-	out, err := pgstore.One[row](r.Store, ctx, `SELECT created_at FROM otps WHERE user_id=? AND purpose=? ORDER BY created_at DESC LIMIT 1`, id, purpose)
+	out, err := One[row](r.Store, ctx, `SELECT created_at FROM otps WHERE user_id=? AND purpose=? ORDER BY created_at DESC LIMIT 1`, id, purpose)
 	return out.CreatedAt, err
 }
 func (r Repository) SaveChallenge(ctx context.Context, ch domain.Challenge) error {
@@ -153,7 +152,7 @@ func (r Repository) TryChallenge(ctx context.Context, id uuid.UUID, owner *uuid.
 		UserID uuid.UUID
 		Match  bool
 	}
-	ownerRow, err := pgstore.One[row](r.Store, ctx, `SELECT user_id FROM otps WHERE id=? AND purpose=?
+	ownerRow, err := One[row](r.Store, ctx, `SELECT user_id FROM otps WHERE id=? AND purpose=?
 		AND (CAST(? AS uuid) IS NULL OR user_id=?) AND NOT used AND attempts<5 AND expires_at>now() AND deleted_at IS NULL`, id, purpose, owner, owner)
 	if err == commerce.ErrMissing {
 		return uuid.Nil, false, nil
@@ -167,7 +166,7 @@ func (r Repository) TryChallenge(ctx context.Context, id uuid.UUID, owner *uuid.
 		}
 		return uuid.Nil, false, err
 	}
-	out, err := pgstore.One[row](r.Store, ctx, `UPDATE otps SET attempts=attempts+1,used=(otp=? OR attempts>=4),updated_at=now()
+	out, err := One[row](r.Store, ctx, `UPDATE otps SET attempts=attempts+1,used=(otp=? OR attempts>=4),updated_at=now()
 		WHERE id=? AND NOT used AND attempts<5 AND expires_at>now() AND deleted_at IS NULL
 		RETURNING user_id,(otp=?) AS match`, digest, id, digest)
 	if err == commerce.ErrMissing {
@@ -180,7 +179,7 @@ func (r Repository) Enqueue(ctx context.Context, e domain.Email) error {
 		e.UserID, e.TemporalID, e.RecipientEmail, e.Subject, e.Body)
 }
 func (r Repository) NextEmail(ctx context.Context) (domain.Email, error) {
-	return pgstore.One[domain.Email](r.Store, ctx, `SELECT * FROM emails WHERE status='queued' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`)
+	return One[domain.Email](r.Store, ctx, `SELECT * FROM emails WHERE status='queued' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`)
 }
 func (r Repository) FinishEmail(ctx context.Context, id uuid.UUID, failure string) error {
 	if failure != "" {
@@ -189,6 +188,6 @@ func (r Repository) FinishEmail(ctx context.Context, id uuid.UUID, failure strin
 	return r.Change(ctx, `UPDATE emails SET status='sent',sent_at=now(),body='' WHERE id=?`, id)
 }
 func (r Repository) Emails(ctx context.Context, limit, offset int) ([]domain.Email, error) {
-	return pgstore.Many[domain.Email](r.Store, ctx, `SELECT id,user_id,temporal_id,recipient_email,subject,status,sent_at
+	return Many[domain.Email](r.Store, ctx, `SELECT id,user_id,temporal_id,recipient_email,subject,status,sent_at
 		FROM emails ORDER BY created_at DESC,id LIMIT ? OFFSET ?`, limit, offset)
 }

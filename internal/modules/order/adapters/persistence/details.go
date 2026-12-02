@@ -6,16 +6,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/domain"
 )
 
-type DetailsRepository struct{ pgstore.Store }
+type DetailsRepository struct{ repository.Store }
 
 func (r DetailsRepository) Lock(ctx context.Context, id uuid.UUID) error {
-	_, err := pgstore.One[OrderModel](r.Store, ctx, `SELECT id FROM orders WHERE id=? AND deleted_at IS NULL FOR UPDATE`, id)
+	_, err := repository.One[OrderModel](r.Store, ctx, `SELECT id FROM orders WHERE id=? AND deleted_at IS NULL FOR UPDATE`, id)
 	return err
 }
 func (r DetailsRepository) SaveBilling(ctx context.Context, b domain.BillingInfo) error {
@@ -27,21 +27,21 @@ func (r DetailsRepository) SaveShipping(ctx context.Context, s domain.ShippingIn
 		s.OrderID, s.Address, s.Method, s.ShippingCostMinor)
 }
 func (r DetailsRepository) SavePayment(ctx context.Context, p domain.Payment) (domain.Payment, error) {
-	return pgstore.One[domain.Payment](r.Store, ctx, `INSERT INTO payments(order_id,payment_method,amount_minor,status,transaction_id)
+	return repository.One[domain.Payment](r.Store, ctx, `INSERT INTO payments(order_id,payment_method,amount_minor,status,transaction_id)
 		VALUES (?,?,?,?,?) RETURNING *`, p.OrderID, p.PaymentMethod, p.AmountMinor, p.Status, p.TransactionID)
 }
 func (r DetailsRepository) Payment(ctx context.Context, id uuid.UUID) (domain.Payment, error) {
-	return pgstore.One[domain.Payment](r.Store, ctx, `SELECT * FROM payments WHERE order_id=? AND deleted_at IS NULL`, id)
+	return repository.One[domain.Payment](r.Store, ctx, `SELECT * FROM payments WHERE order_id=? AND deleted_at IS NULL`, id)
 }
 func (r DetailsRepository) Details(ctx context.Context, id uuid.UUID) (domain.Details, error) {
 	out := domain.Details{}
-	b, err := pgstore.One[domain.BillingInfo](r.Store, ctx, `SELECT * FROM billing_infos WHERE order_id=? AND deleted_at IS NULL`, id)
+	b, err := repository.One[domain.BillingInfo](r.Store, ctx, `SELECT * FROM billing_infos WHERE order_id=? AND deleted_at IS NULL`, id)
 	if err == nil {
 		out.Billing = &b
 	} else if !errors.Is(err, commerce.ErrMissing) {
 		return out, err
 	}
-	sh, err := pgstore.One[domain.ShippingInfo](r.Store, ctx, `SELECT * FROM shipping_infos WHERE order_id=? AND deleted_at IS NULL`, id)
+	sh, err := repository.One[domain.ShippingInfo](r.Store, ctx, `SELECT * FROM shipping_infos WHERE order_id=? AND deleted_at IS NULL`, id)
 	if err == nil {
 		out.Shipping = &sh
 	} else if !errors.Is(err, commerce.ErrMissing) {
@@ -72,7 +72,7 @@ func (r DetailsRepository) MarkDelivered(ctx context.Context, id uuid.UUID) erro
 }
 func (r DetailsRepository) DeliveredProduct(ctx context.Context, user, product uuid.UUID) (bool, error) {
 	type found struct{ Purchased bool }
-	row, err := pgstore.One[found](r.Store, ctx, `SELECT EXISTS (
+	row, err := repository.One[found](r.Store, ctx, `SELECT EXISTS (
 		SELECT 1 FROM orders o JOIN order_items i ON i.order_id=o.id
 		WHERE o.created_by=? AND o.status='delivered' AND o.deleted_at IS NULL
 		  AND i.product_id=? AND i.deleted_at IS NULL
@@ -81,7 +81,7 @@ func (r DetailsRepository) DeliveredProduct(ctx context.Context, user, product u
 }
 func (r DetailsRepository) DeliveryDate(ctx context.Context, user, id uuid.UUID) (time.Time, error) {
 	type result struct{ DeliveryDate time.Time }
-	row, err := pgstore.One[result](r.Store, ctx, `SELECT delivery_date FROM orders WHERE id=? AND created_by=?
+	row, err := repository.One[result](r.Store, ctx, `SELECT delivery_date FROM orders WHERE id=? AND created_by=?
 		AND status='delivered' AND deleted_at IS NULL AND delivery_date IS NOT NULL`, id, user)
 	return row.DeliveryDate, err
 }

@@ -17,9 +17,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/database"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/repository"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/persistence"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
@@ -369,7 +368,7 @@ func TestOAuthStateAndTokenPersistence(t *testing.T) {
 	ctx := context.Background()
 	a, _ := createUser(t, anon, "buyer")
 	other, _ := createUser(t, anon, "other")
-	repo := persistence.OAuth{Store: pgstore.Store{DB: db}, ClientID: "test-client", Key: bytes.Repeat([]byte{7}, 32)}
+	repo := repository.OAuth{Store: repository.Store{DB: db}, ClientID: "test-client", Key: bytes.Repeat([]byte{7}, 32)}
 	if err := repo.SaveState(ctx, "state", domain.OAuthState{UserID: &a.ID, Verifier: "verifier", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}

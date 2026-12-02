@@ -55,7 +55,7 @@ HTTP handlers use the caller identity established by authentication middleware. 
 - `shopping_cart/api` exposes a checkout snapshot. `order/adapters/cartclient` translates it into order inputs, including variants.
 - `catalog/api` exposes quotes and stock changes. `marketing/api` exposes coupon quote, apply, and cancel operations. Their persistence adapters participate in the order transaction.
 - `order/api` exposes purchase and delivery queries to the reviews module.
-- `internal/core/commerce` defines shared transaction, actor, and audit contracts and implements the audit recorder. `internal/adapters/pgstore` supplies the PostgreSQL audit reader and writer.
+- `internal/core/commerce` defines shared transaction, actor, and audit contracts and implements the audit recorder. `internal/adapters/repository` supplies the PostgreSQL audit reader and writer.
 - The demo payment adapter produces a deterministic reference and has no external side effects. A live payment integration would need its own idempotency and reconciliation flow. Mail delivery uses a local outbox and a bounded SMTP worker. SMTP delivery can be repeated if the worker sends a message and the following database commit fails.
 
 
@@ -70,7 +70,7 @@ Core and module domain/application packages must not import Fiber, GORM, databas
 
 Accounts, catalog, marketing, orders, and reviews receive a core [`AuditRecorder`](internal/core/commerce/audit.go) through their existing `Auditor` interface. Each module chooses the events to record and supplies the action, entity type, IDs, and any description. The recorder requires a nonzero actor ID and entity ID and a nonblank entity type and action. It forwards the event with the original context through `AuditWriter`.
 
-The [PostgreSQL writer](internal/adapters/pgstore/store.go) uses the transaction carried in that context and gets the audit row ID and timestamp from database defaults. The module opens the transaction and returns any recording error so the transaction can roll back. For example, the [catalog write helper](internal/modules/catalog/application/service/service.go) calls the recorder after a successful catalog write, such as creating a category.
+The [PostgreSQL writer](internal/adapters/repository/store.go) uses the transaction carried in that context and gets the audit row ID and timestamp from database defaults. The module opens the transaction and returns any recording error so the transaction can roll back. For example, the [catalog write helper](internal/modules/catalog/application/service/service.go) calls the recorder after a successful catalog write, such as creating a category.
 
 For reads, the [registration root](internal/adapters/app/registration.go) calls [`commerce.ListAudit`](internal/core/commerce/commerce.go), which requires the actor's `audit:read` permission before calling `AuditReader`. The same PostgreSQL store implements both persistence ports. The recorder unit tests substitute a writer, and the [app integration test](internal/adapters/app/audit_integration_test.go) checks recorded events from catalog and accounts.
 
