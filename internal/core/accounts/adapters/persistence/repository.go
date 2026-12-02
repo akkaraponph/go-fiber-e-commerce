@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/pgstore"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/domain"
 )
 
 type Repository struct{ pgstore.Store }

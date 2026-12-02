@@ -7,7 +7,7 @@ import (
 	"net/smtp"
 	"time"
 
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 )
 
 // Mailer delivers learning-project mail to the local SMTP relay.

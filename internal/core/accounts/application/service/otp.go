@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/domain"
 )
 
 func (s *Accounts) RequestVerification(ctx context.Context, id uuid.UUID) (domain.Challenge, error) {

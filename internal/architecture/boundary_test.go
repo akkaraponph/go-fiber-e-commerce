@@ -22,9 +22,22 @@ type goPackage struct {
 	CgoFiles   []string
 }
 
+// coreContexts are bounded contexts hosted under internal/core that follow the
+// module layout (domain, application, adapters, module.go).
+var coreContexts = map[string]bool{"accounts": true}
+
 func protected(path string) bool {
-	if path == module+"/internal/core" || strings.HasPrefix(path, module+"/internal/core/") {
+	if path == module+"/internal/core" {
 		return true
+	}
+	if rest, ok := strings.CutPrefix(path, module+"/internal/core/"); ok {
+		parts := strings.Split(rest, "/")
+		if !coreContexts[parts[0]] {
+			return true
+		}
+		// A bounded context hosted under core keeps its domain and application
+		// layers protected; its adapters and composition root may use infrastructure.
+		return len(parts) >= 2 && (parts[1] == "domain" || parts[1] == "application")
 	}
 	parts := strings.Split(strings.TrimPrefix(path, module+"/internal/modules/"), "/")
 	return strings.HasPrefix(path, module+"/internal/modules/") && len(parts) >= 2 && (parts[1] == "domain" || parts[1] == "application")

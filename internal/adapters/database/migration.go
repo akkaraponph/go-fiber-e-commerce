@@ -3,7 +3,7 @@ package database
 import (
 	_ "embed"
 
-	accountsPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/adapters/persistence"
+	accountsPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/adapters/persistence"
 	orderPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/adapters/persistence"
 	cartPersistence "github.com/refactorroom/go-fiber-e-commerce/internal/modules/shopping_cart/adapters/persistence"
 	"gorm.io/gorm"

@@ -11,7 +11,7 @@ The API is a modular monolith. Each capability owns a domain, its application us
 | Marketing | Discount rules, validity windows, and applied-coupon records | Fiber and PostgreSQL |
 | Reviews | Verified-purchase checks, product and shipping reviews, and moderation | Fiber and PostgreSQL |
 
-Business rules live under `internal/modules/<module>/application` and `domain`. The HTTP adapters depend on inbound ports or use cases, while persistence and integration adapters implement outbound ports. The domain and application packages import neither Fiber nor GORM. `cmd/main.go` initializes PostgreSQL, the account module and the Fiber server. `internal/adapters/app/registration.go` connects each module to the shared process and forwards its public contracts to modules that use them.
+Business rules live under `internal/modules/<module>/application` and `domain`; the accounts context lives at `internal/core/accounts` with the same layout, and the dependency check protects only its `domain` and `application` layers. The HTTP adapters depend on inbound ports or use cases, while persistence and integration adapters implement outbound ports. The domain and application packages import neither Fiber nor GORM. `cmd/main.go` initializes PostgreSQL, the account module and the Fiber server. `internal/adapters/app/registration.go` connects each module to the shared process and forwards its public contracts to modules that use them.
 
 ```mermaid
 flowchart TD

@@ -15,14 +15,8 @@ var (
 	VERSION string
 
 	DB_URL           string
-	DB_USERNAME      string
-	DB_PASSWORD      string
-	DB_HOST          string
-	DB_PORT          string
-	DB_SSL_MODE      string
 	DB_RUN_MIGRATION bool
 	DB_RUN_SEEDER    bool
-	DB_SCHEMA        string
 
 	// DEV_AUTH trusts the X-User-ID header as identity. Development only.
 	DEV_AUTH bool

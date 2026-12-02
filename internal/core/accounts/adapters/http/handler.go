@@ -10,10 +10,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/web"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/service"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/application/service"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/domain"
 )
 
 func Authenticate(s *service.Accounts, dev bool) fiber.Handler {

@@ -8,7 +8,7 @@ This repository is a reference e-commerce application using Go, Fiber v3, GORM a
 
 - `cmd/main.go` initializes configuration, the database and the HTTP server.
 - `internal/adapters/app/registration.go` composes the application and registers modules under `/v1`.
-- `internal/modules` contains the accounts, catalog, shopping cart, order, marketing, and reviews bounded contexts. Each has domain types, application ports and services, HTTP and persistence adapters, and a `module.go` composition root.
+- `internal/modules` contains the catalog, shopping cart, order, marketing, and reviews bounded contexts, and `internal/core/accounts` hosts the accounts bounded context. Each has domain types, application ports and services, HTTP and persistence adapters, and a `module.go` composition root.
 - `internal/core/commerce` contains shared application contracts; `internal/adapters` contains shared infrastructure, including database setup and migrations. `pkg` contains shared configuration and helpers.
 - Keep business rules in domain/application code and infrastructure concerns in adapters. Follow the existing module's interfaces and wiring when adding behavior. Keep persistence models and HTTP details out of domain logic.
 

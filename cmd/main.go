@@ -12,8 +12,8 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/database"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/accounts/application/ports"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/core/accounts/application/ports"
 	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
 	"github.com/spf13/viper"
 )
