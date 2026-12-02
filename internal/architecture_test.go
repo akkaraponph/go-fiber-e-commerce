@@ -56,6 +56,25 @@ func moduleOf(module, path string) (id, rest string, ok bool) {
 
 func within(rest, dir string) bool { return rest == dir || strings.HasPrefix(rest, dir+"/") }
 
+// accountsBoundaryViolation keeps the relocated accounts packages behind the
+// same boundaries they had while accounts was a module.
+func accountsBoundaryViolation(module, pkg, imp string) bool {
+	adapters := module + "/internal/adapters"
+	application := module + "/internal/application"
+	_, _, inModule := moduleOf(module, pkg)
+	accountsCore := within(imp, application+"/domain/accounts") ||
+		within(imp, application+"/ports/accounts") || within(imp, application+"/services/accounts")
+	accountsAdapters := within(imp, adapters+"/accounts")
+	if inModule && (accountsCore || accountsAdapters) {
+		return true
+	}
+	if pkg == adapters+"/graphql" && accountsAdapters {
+		return true
+	}
+	httpTree := adapters + "/http/"
+	return (pkg == httpTree+"route" || pkg == httpTree+"handlers" || pkg == httpTree+"routers") && accountsAdapters
+}
+
 // databaseBoundaryViolation reports forbidden direct infrastructure dependencies.
 func databaseBoundaryViolation(module, pkg, imp string) bool {
 	platform := module + "/internal/platform"
@@ -70,6 +89,28 @@ func databaseBoundaryViolation(module, pkg, imp string) bool {
 	return (protected && (isPlatform || databaseFramework)) || (inPlatform && within(imp, module+"/internal/modules"))
 }
 
+func TestAccountsBoundaryViolation(t *testing.T) {
+	const module = "example.com/project"
+	for _, tc := range []struct {
+		name, pkg, imp string
+		want           bool
+	}{
+		{"storefront cannot import accounts service", "/internal/modules/storefront/order/application", "/internal/application/services/accounts", true},
+		{"storefront cannot import accounts adapter", "/internal/modules/storefront/order/adapter/repository", "/internal/adapters/accounts/repository", true},
+		{"graphql cannot import accounts repository", "/internal/adapters/graphql", "/internal/adapters/accounts/repository", true},
+		{"shared handler cannot import accounts composition root", "/internal/adapters/http/handlers", "/internal/adapters/accounts", true},
+		{"shared router cannot import accounts HTTP adapter", "/internal/adapters/http/routers", "/internal/adapters/accounts/http", true},
+		{"app composition may import accounts composition root", "/internal/adapters/app", "/internal/adapters/accounts", false},
+		{"accounts composition may import its adapter", "/internal/adapters/accounts", "/internal/adapters/accounts/repository", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := accountsBoundaryViolation(module, module+tc.pkg, module+tc.imp); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDatabaseBoundaryViolation(t *testing.T) {
 	const module = "example.com/project"
 	for _, tc := range []struct {
@@ -80,6 +121,13 @@ func TestDatabaseBoundaryViolation(t *testing.T) {
 		{"port cannot import platform", "/internal/modules/store/catalog/port", "/internal/platform/database", true},
 		{"module application cannot import platform", "/internal/modules/store/catalog/application", "/internal/platform/database", true},
 		{"shared application cannot import platform", "/internal/application/ports/commerce", "/internal/platform/database", true},
+		{"accounts domain cannot import database", "/internal/application/domain/accounts", "/internal/platform/database/postgres", true},
+		{"accounts service cannot import shared models", "/internal/application/services/accounts", "/internal/platform/database/models", true},
+		{"accounts adapter may import shared models", "/internal/adapters/accounts/repository", "/internal/platform/database/models", false},
+		{"domain cannot import database models", "/internal/modules/store/catalog/domain", "/internal/platform/database/models", true},
+		{"accounts service cannot import database models", "/internal/application/services/accounts", "/internal/platform/database/models", true},
+		{"accounts repository may import platform", "/internal/adapters/accounts/repository", "/internal/platform/database/postgres", false},
+		{"order repository may import database models", "/internal/modules/storefront/order/adapter/repository", "/internal/platform/database/models", false},
 		{"platform cannot import modules", "/internal/platform/database/postgres", "/internal/modules/store/catalog/api", true},
 		{"repository may import platform", "/internal/modules/store/catalog/adapter/repository", "/internal/platform/database/postgres", false},
 		{"composition may import platform", "/internal/adapters/app", "/internal/platform/database", false},
@@ -92,9 +140,11 @@ func TestDatabaseBoundaryViolation(t *testing.T) {
 			}
 		})
 	}
-	for _, imp := range []string{"database/sql", "gorm.io/gorm", "github.com/jackc/pgx/v5/pgconn"} {
-		if !databaseBoundaryViolation(module, module+"/internal/application/ports/commerce", imp) {
-			t.Errorf("shared application must not import %s", imp)
+	for _, pkg := range []string{"/internal/application/domain/accounts", "/internal/application/ports/accounts", "/internal/application/services/accounts"} {
+		for _, imp := range []string{"database/sql", "gorm.io/gorm", "github.com/jackc/pgx/v5/pgconn"} {
+			if !databaseBoundaryViolation(module, module+pkg, imp) {
+				t.Errorf("%s must not import %s", pkg, imp)
+			}
 		}
 	}
 }
@@ -113,11 +163,14 @@ func TestDependencyRules(t *testing.T) {
 	for _, p := range pkgs {
 		mod, rest, inModule := moduleOf(module, p.ImportPath)
 		for _, imp := range p.Imports {
+			if accountsBoundaryViolation(module, p.ImportPath, imp) {
+				add(p.ImportPath, imp, "accounts packages must remain behind module, GraphQL, and shared REST boundaries")
+			}
 			if databaseBoundaryViolation(module, p.ImportPath, imp) {
 				add(p.ImportPath, imp, "database infrastructure dependency violates layer boundaries")
 			}
 			// Rule 1: module domain, port and application stay free of frameworks, adapters and other modules.
-			if inModule && (within(rest, "domain") || within(rest, "port") || within(rest, "application")) {
+			if (inModule && (within(rest, "domain") || within(rest, "port") || within(rest, "application"))) || strings.HasPrefix(p.ImportPath, application+"/") {
 				if frameworks.MatchString(imp) {
 					add(p.ImportPath, imp, "domain/port/application must not import frameworks or database packages")
 				}
@@ -146,11 +199,12 @@ func TestDependencyRules(t *testing.T) {
 			if p.ImportPath == httpTree+"route" && strings.HasPrefix(imp, module+"/") {
 				add(p.ImportPath, imp, "internal/adapters/http/route must not import repository packages")
 			}
-			if (p.ImportPath == httpTree+"route" || p.ImportPath == httpTree+"handlers" || p.ImportPath == httpTree+"routers") &&
-				strings.HasPrefix(imp, module+"/internal/modules/") {
-				add(p.ImportPath, imp, "shared REST route/handlers/routers must not import modules")
+			if p.ImportPath == httpTree+"route" || p.ImportPath == httpTree+"handlers" || p.ImportPath == httpTree+"routers" {
+				if strings.HasPrefix(imp, module+"/internal/modules/") {
+					add(p.ImportPath, imp, "shared REST route/handlers/routers must not import modules")
+				}
 			}
-			// Rule 5: persistence models are private to their module.
+			// Rule 5: any module-local persistence models stay private to their module; shared GORM models live in internal/platform/database/models (blocked from core by databaseBoundaryViolation).
 			if other, otherRest, ok := moduleOf(module, imp); ok && within(otherRest, "adapter/repository/models") && (!inModule || other != mod) {
 				add(p.ImportPath, imp, "persistence models must not be imported outside their module")
 			}
