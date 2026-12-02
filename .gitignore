@@ -1,1 +1,14 @@
 .env
+
+.panda-suite
+
+# Go build and test artifacts
+/bin/
+*.test
+*.out
+/coverage/
+/coverage.out
+
+# Local environment overrides
+/.env.local
+/.env.*.local

@@ -10,10 +10,3 @@ TZ=Asia/Bangkok
 DB_URL=postgres://postgres:test1234!@localhost:5432/order_service?sslmode=disable&search_path=public
 DB_RUN_MIGRATION=true
 DB_RUN_SEEDER=false
-
-ELASTICSEARCH_PASSWORD=elsasticsearch_test
-
-MONGO_ROOT_USERNAME=your_root_username
-MONGO_ROOT_PASSWORD=your_secure_password
-
-TEMPORAL_CLIENT_URL=127.0.0.1:7233

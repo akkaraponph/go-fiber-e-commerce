@@ -1,5 +1,7 @@
 # go-fiber-e-commerse 
 
+> **Note for contributors and agents:** This repository is an example project that demonstrates how to structure a Go application built with Fiber v3 using Hexagonal Architecture (Ports and Adapters). Treat it as a reference implementation for architectural ideas and patterns rather than a production-ready e-commerce system.
+
 This project follows the Hexagonal Architecture (also known as Ports and Adapters Architecture), which aims to create a clear separation between the core business logic and external systems. The structure of the project is designed to ensure maintainability, testability, and scalability by decoupling various components.
 
 ## Project Structure
