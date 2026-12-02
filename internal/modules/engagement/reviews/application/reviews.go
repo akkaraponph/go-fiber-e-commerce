@@ -1,27 +1,27 @@
-package service
+package application
 
 import (
 	"context"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/order/api"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/reviews/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/reviews/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	commerceports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/reviews/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/reviews/port"
 )
 
 type Reviews struct {
-	repo   ports.Repository
-	orders api.Purchases
-	tx     commerce.Transactor
-	audit  commerce.Auditor
+	repo   port.Repository
+	orders port.Purchases
+	tx     commerceports.Transactor
+	audit  commerceports.Auditor
 }
 
-func NewReviewService(r ports.Repository, o api.Purchases, t commerce.Transactor, a commerce.Auditor) *Reviews {
+func NewReviewService(r port.Repository, o port.Purchases, t commerceports.Transactor, a commerceports.Auditor) *Reviews {
 	return &Reviews{repo: r, orders: o, tx: t, audit: a}
 }
-func (s *Reviews) Create(ctx context.Context, kind domain.Kind, owner, id uuid.UUID, in ports.Input) (out domain.Review, err error) {
+func (s *Reviews) Create(ctx context.Context, kind domain.Kind, owner, id uuid.UUID, in port.Input) (out domain.Review, err error) {
 	comment := strings.TrimSpace(in.Comment)
 	if owner == uuid.Nil {
 		return out, commerce.ErrUnauthorized

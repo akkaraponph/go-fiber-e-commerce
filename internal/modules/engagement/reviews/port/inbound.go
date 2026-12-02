@@ -1,11 +1,11 @@
-package ports
+package port
 
 import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/reviews/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/reviews/domain"
 )
 
 type Input struct {
@@ -19,12 +19,4 @@ type Reviews interface {
 	Shipping(context.Context, uuid.UUID, uuid.UUID) (domain.Review, error)
 	Pending(context.Context, commerce.Actor, domain.Kind, int, int) ([]domain.Review, error)
 	Moderate(context.Context, commerce.Actor, domain.Kind, uuid.UUID, string) (domain.Review, error)
-}
-
-type Repository interface {
-	Insert(context.Context, domain.Kind, domain.Review) (domain.Review, error)
-	Product(context.Context, uuid.UUID, int, int) ([]domain.Review, error)
-	Shipping(context.Context, uuid.UUID, uuid.UUID) (domain.Review, error)
-	Pending(context.Context, domain.Kind, int, int) ([]domain.Review, error)
-	Moderate(context.Context, domain.Kind, uuid.UUID, string) (domain.Review, error)
 }

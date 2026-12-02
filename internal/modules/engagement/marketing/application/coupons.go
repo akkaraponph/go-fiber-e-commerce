@@ -1,4 +1,4 @@
-package service
+package application
 
 import (
 	"context"
@@ -6,20 +6,21 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/core/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing/application/ports"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/marketing/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
+	commerceports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/commerce"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/marketing/domain"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/marketing/port"
 )
 
 var codePattern = regexp.MustCompile(`^[A-Z0-9_-]{1,50}$`)
 
 type Marketing struct {
-	repo  ports.Repository
-	tx    commerce.Transactor
-	audit commerce.Auditor
+	repo  port.Repository
+	tx    commerceports.Transactor
+	audit commerceports.Auditor
 }
 
-func NewMarketingService(r ports.Repository, t commerce.Transactor, a commerce.Auditor) *Marketing {
+func NewMarketingService(r port.Repository, t commerceports.Transactor, a commerceports.Auditor) *Marketing {
 	return &Marketing{repo: r, tx: t, audit: a}
 }
 
