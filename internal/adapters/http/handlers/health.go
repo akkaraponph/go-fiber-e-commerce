@@ -6,7 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/web"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/shared/helpers"
 	commerce "github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
 )
 
@@ -14,7 +14,7 @@ import (
 func Health(ping func(context.Context) error) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if err := ping(c.Context()); err != nil {
-			return web.Error(commerce.ErrUnavailable)
+			return helpers.Error(commerce.ErrUnavailable)
 		}
 		return c.JSON(fiber.Map{"status": "ok", "version": adapters.Version()})
 	}

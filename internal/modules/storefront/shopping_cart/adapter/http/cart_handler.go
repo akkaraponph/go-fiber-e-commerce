@@ -7,7 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/web"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/shared/helpers"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/application"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/shopping_cart/port"
 )
@@ -72,6 +72,6 @@ func mapErr(err error) error {
 	case errors.Is(err, port.ErrNotActive):
 		return fiber.NewError(fiber.StatusConflict, err.Error())
 	default:
-		return web.Error(err)
+		return helpers.Error(err)
 	}
 }

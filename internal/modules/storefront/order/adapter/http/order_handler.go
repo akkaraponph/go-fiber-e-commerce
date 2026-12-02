@@ -8,7 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/middleware"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/web"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/shared/helpers"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/application"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/domain"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order/port"
@@ -52,7 +52,7 @@ func (h *Handler) Create(c fiber.Ctx) error {
 
 func (h *Handler) Checkout(c fiber.Ctx) error {
 	if h.storefront != nil && len(c.Body()) > 0 {
-		return web.Input(c, func(in port.CheckoutOptions) error {
+		return helpers.Input(c, func(in port.CheckoutOptions) error {
 			o, err := h.storefront.CheckoutWithDetails(c.Context(), actor(c), in)
 			if err != nil {
 				return mapErr(err)
@@ -112,6 +112,6 @@ func mapErr(err error) error {
 	case errors.Is(err, port.ErrEmptyCart), errors.Is(err, port.ErrNoActiveCart):
 		return fiber.NewError(fiber.StatusUnprocessableEntity, err.Error())
 	default:
-		return web.Error(err)
+		return helpers.Error(err)
 	}
 }
