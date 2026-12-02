@@ -12,10 +12,10 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/server"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
+	accountsports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/tasks/riverqueue"
 	"github.com/refactorroom/go-fiber-e-commerce/pkg/configs"
@@ -42,21 +42,15 @@ func run() (err error) {
 		return err
 	}
 	defer sqlDB.Close()
-	if configs.DEV_AUTH && configs.APP_ENV != "development" {
-		return errors.New("DEV_AUTH requires APP_ENV=development")
-	}
 	infra := app.NewInfra(db)
 	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{
-		DevAuth:        configs.DEV_AUTH,
-		GoogleClientID: viper.GetString("GOOGLE_CLIENT_ID"), GoogleSecret: viper.GetString("GOOGLE_CLIENT_SECRET"),
-		GoogleRedirect: viper.GetString("GOOGLE_REDIRECT_URI"), OAuthTokenKey: viper.GetString("OAUTH_TOKEN_KEY"),
-		SMTPAddress: viper.GetString("SMTP_ADDRESS"), MailFrom: viper.GetString("MAIL_FROM"),
+		JWTSigningKey: viper.GetString("JWT_SIGNING_KEY"),
 	})
 	if err != nil {
 		return err
 	}
 	if configs.DB_RUN_SEEDER || viper.GetString("BOOTSTRAP_ADMIN_EMAIL") != "" {
-		err = identity.Service.BootstrapAdmin(ctx, port.Registration{
+		err = identity.Service.BootstrapAdmin(ctx, accountsports.Registration{
 			Email: viper.GetString("BOOTSTRAP_ADMIN_EMAIL"), Username: viper.GetString("BOOTSTRAP_ADMIN_USERNAME"),
 			Password: viper.GetString("BOOTSTRAP_ADMIN_PASSWORD"),
 		})
@@ -65,13 +59,6 @@ func run() (err error) {
 		}
 	}
 	app.Register(serv, infra, identity)
-	workerCtx, stopWorker := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		identity.RunMailWorker(workerCtx)
-	}()
-	defer func() { stopWorker(); <-done }()
 	pool, err := pgxpool.New(ctx, configs.DB_URL)
 	if err != nil {
 		return fmt.Errorf("river pool: %w", err)

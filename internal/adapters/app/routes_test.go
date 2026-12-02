@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/server"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts"
 	pgdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -21,7 +21,6 @@ GET /health h=1
 GET /v1/me/ h=1
 GET /v1/me/profile h=1
 GET /v1/admin/roles h=1
-GET /v1/admin/emails h=1
 GET /v1/categories h=1
 GET /v1/products h=1
 GET /v1/products/:id h=1
@@ -40,13 +39,6 @@ POST /v1/auth/register h=1
 POST /v1/auth/login h=1
 POST /v1/auth/refresh h=1
 POST /v1/auth/logout h=2
-POST /v1/auth/login/verify h=1
-POST /v1/auth/oauth/google/start h=1
-POST /v1/auth/oauth/google/exchange h=1
-POST /v1/auth/oauth/google/link/start h=2
-POST /v1/auth/oauth/google/link/exchange h=2
-POST /v1/me/email/verification h=1
-POST /v1/me/email/verify h=1
 POST /v1/categories h=2
 POST /v1/products h=2
 POST /v1/products/:id/images h=2
@@ -65,12 +57,10 @@ POST /v1/graphql h=1
 POST /v1/products/:id/reviews h=2
 POST /v1/orders/:id/shipping-review h=2
 PUT /v1/me/profile h=1
-PUT /v1/me/two-factor h=1
 PUT /v1/admin/users/:id/role h=1
 PUT /v1/products/:id h=2
 PUT /v1/carts/:id/items/:item h=1
 PUT /v1/admin/reviews/:kind/:id/status h=1
-DELETE /v1/auth/oauth/google/link h=2
 DELETE /v1/products/:id h=2
 DELETE /v1/admin/coupons/:id h=1
 DELETE /v1/carts/:id/items/:item h=1
@@ -84,7 +74,7 @@ func newRouteApp(t *testing.T) *fiber.App {
 		t.Fatal(err)
 	}
 	infra := app.NewInfra(db)
-	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{})
+	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{JWTSigningKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="})
 	if err != nil {
 		t.Fatal(err)
 	}

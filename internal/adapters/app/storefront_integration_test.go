@@ -8,23 +8,19 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	accounts "github.com/refactorroom/go-fiber-e-commerce/internal/adapters/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/app"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/server"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/commerce"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/adapter/repository"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/domain"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts/port"
+	accountsdomain "github.com/refactorroom/go-fiber-e-commerce/internal/application/domain/accounts"
+	accountsports "github.com/refactorroom/go-fiber-e-commerce/internal/application/ports/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/platform/database/postgres/transactor"
 	pgdriver "gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -128,11 +124,11 @@ func setup(t *testing.T) (*gorm.DB, *accounts.Module, client) {
 		}
 	}
 	infra := app.NewInfra(db)
-	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{})
+	identity, err := accounts.New(infra.Store, infra.Transactor, infra.Audit, accounts.Options{JWTSigningKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="})
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = identity.Service.BootstrapAdmin(context.Background(), port.Registration{
+	err = identity.Service.BootstrapAdmin(context.Background(), accountsports.Registration{
 		Email: "admin@example.test", Username: "admin", Password: testPassword})
 	if err != nil {
 		t.Fatal(err)
@@ -144,15 +140,15 @@ func setup(t *testing.T) (*gorm.DB, *accounts.Module, client) {
 
 const testPassword = "test-shop-password"
 
-func login(t *testing.T, cl client, name string) domain.Grant {
+func login(t *testing.T, cl client, name string) accountsdomain.Grant {
 	t.Helper()
-	return response[domain.Grant](t, cl, "POST", "/v1/auth/login", requestData{
+	return response[accountsdomain.Grant](t, cl, "POST", "/v1/auth/login", requestData{
 		"email": name + "@example.test", "password": testPassword,
 	}, 200)
 }
-func createUser(t *testing.T, anon client, name string) (domain.Account, client) {
+func createUser(t *testing.T, anon client, name string) (accountsdomain.Account, client) {
 	t.Helper()
-	a := response[domain.Account](t, anon, "POST", "/v1/auth/register", requestData{
+	a := response[accountsdomain.Account](t, anon, "POST", "/v1/auth/register", requestData{
 		"email": name + "@example.test", "username": name, "password": testPassword,
 	}, 201)
 	return a, client{app: anon.app, token: login(t, anon, name).AccessToken}
@@ -313,103 +309,25 @@ func TestStockReservationAndCancellation(t *testing.T) {
 	response[requestData](t, buyer, "POST", "/v1/orders/checkout", nil, 201)
 }
 
-type inbox struct{ message domain.Email }
-
-func (i *inbox) Send(_ context.Context, m domain.Email) error { i.message = m; return nil }
-
-func TestAccountsSessionsAndOTP(t *testing.T) {
-	db, identity, anon := setup(t)
+func TestAccountsSessionsUseSignedJWTs(t *testing.T) {
+	_, _, anon := setup(t)
 	a, buyer := createUser(t, anon, "buyer")
 	response[requestData](t, anon, "GET", "/v1/me", nil, 401)
 	p := response[requestData](t, buyer, "PUT", "/v1/me/profile", requestData{"preferences": requestData{"currency": "THB"}, "date_of_birth": "2000-05-25"}, 200)
 	if p["date_of_birth"] != "2000-05-25" || p["user_id"] != a.ID.String() {
 		t.Fatalf("profile: %v", p)
 	}
-	ch := response[domain.Challenge](t, buyer, "POST", "/v1/me/email/verification", nil, 202)
-	mb := &inbox{}
-	receive := func() string {
-		t.Helper()
-		ok, err := identity.Service.DeliverOne(context.Background(), mb)
-		if !ok || err != nil {
-			t.Fatalf("deliver %v %v", ok, err)
-		}
-		code := regexp.MustCompile(`\b[0-9]{6}\b`).FindString(mb.message.Body)
-		if code == "" || mb.message.RecipientEmail != a.Email {
-			t.Fatalf("mail mismatch: %v", mb.message)
-		}
-		return code
+	grant := response[accountsdomain.Grant](t, anon, "POST", "/v1/auth/login", requestData{"email": a.Email, "password": testPassword}, 200)
+	if grant.AccessToken == "" || len(strings.Split(grant.AccessToken, ".")) != 3 || grant.RefreshToken == "" {
+		t.Fatalf("login returned an invalid JWT grant: %#v", grant)
 	}
-	code := receive()
-	wrong := "000000"
-	if wrong == code {
-		wrong = "000001"
-	}
-	response[requestData](t, buyer, "POST", "/v1/me/email/verify", requestData{"challenge_id": ch.ID, "code": wrong}, 401)
-	response[requestData](t, buyer, "POST", "/v1/me/email/verify", requestData{"challenge_id": ch.ID, "code": code}, 204)
-	response[requestData](t, buyer, "POST", "/v1/me/email/verify", requestData{"challenge_id": ch.ID, "code": code}, 401)
-	response[requestData](t, buyer, "PUT", "/v1/me/two-factor", requestData{"enabled": true, "password": testPassword}, 204)
-	grant := response[domain.Grant](t, anon, "POST", "/v1/auth/login", requestData{"email": a.Email, "password": testPassword}, 202)
-	if grant.AccessToken != "" || grant.ChallengeID == nil {
-		t.Fatalf("login bypassed second factor: %v", grant)
-	}
-	grant = response[domain.Grant](t, anon, "POST", "/v1/auth/login/verify", requestData{"challenge_id": grant.ChallengeID, "code": receive()}, 200)
+	buyer.token = grant.AccessToken
+	response[requestData](t, buyer, "GET", "/v1/me", nil, 200)
 	refreshPath := "/v1/auth/refresh"
-	rotated := response[domain.Grant](t, anon, "POST", refreshPath, requestData{"refresh_token": grant.RefreshToken}, 200)
+	rotated := response[accountsdomain.Grant](t, anon, "POST", refreshPath, requestData{"refresh_token": grant.RefreshToken}, 200)
 	response[requestData](t, anon, "POST", refreshPath, requestData{"refresh_token": grant.RefreshToken}, 401)
 	response[requestData](t, client{app: anon.app, token: grant.AccessToken}, "GET", "/v1/me", nil, 401)
 	buyer.token = rotated.AccessToken
 	response[requestData](t, buyer, "POST", "/v1/auth/logout", requestData{"refresh_token": rotated.RefreshToken}, 204)
 	response[requestData](t, buyer, "GET", "/v1/me", nil, 401)
-	var count int64
-	if err := db.Raw("SELECT count(*) FROM emails WHERE status='sent' AND body=''").Scan(&count).Error; err != nil || count != 2 {
-		t.Fatalf("expected two scrubbed emails, count=%d err=%v", count, err)
-	}
-}
-
-func TestOAuthStateAndTokenPersistence(t *testing.T) {
-	db, _, anon := setup(t)
-	ctx := context.Background()
-	a, _ := createUser(t, anon, "buyer")
-	other, _ := createUser(t, anon, "other")
-	store := postgres.Store{DB: db}
-	repo := repository.OAuth{Store: store, Tx: transactor.Store{Store: store}, ClientID: "test-client", Key: bytes.Repeat([]byte{7}, 32)}
-	if err := repo.SaveState(ctx, "state", domain.OAuthState{UserID: &a.ID, Verifier: "verifier", ExpiresAt: time.Now().Add(time.Minute)}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.TakeState(ctx, "state", &other.ID); err != commerce.ErrMissing {
-		t.Fatalf("other user could use a pending state: %v", err)
-	}
-	s, err := repo.TakeState(ctx, "state", &a.ID)
-	if err != nil || s.Verifier != "verifier" {
-		t.Fatalf("take state: %+v %v", s, err)
-	}
-	if _, err := repo.TakeState(ctx, "state", &a.ID); err != commerce.ErrMissing {
-		t.Fatalf("state was reusable: %v", err)
-	}
-	tokens := domain.OAuthTokens{Subject: "google-subject", AccessToken: "raw-access", RefreshToken: "raw-refresh", TokenType: "Bearer", ExpiresIn: 3600}
-	if err := repo.SaveLink(ctx, a.ID, tokens, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SaveLink(ctx, other.ID, tokens, true); err != commerce.ErrConflict {
-		t.Fatalf("provider identity linked to two accounts: %v", err)
-	}
-	if id, err := repo.FindLink(ctx, tokens.Subject); err != nil || id != a.ID {
-		t.Fatalf("linked account %s: %v", id, err)
-	}
-	var at, rt string
-	if err := db.Raw("SELECT access_token FROM oauth_access_tokens WHERE user_id=?", a.ID).Scan(&at).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Raw("SELECT refresh_token FROM oauth_refresh_tokens WHERE user_id=?", a.ID).Scan(&rt).Error; err != nil {
-		t.Fatal(err)
-	}
-	if at == "" || rt == "" || at == tokens.AccessToken || rt == tokens.RefreshToken {
-		t.Fatal("expected encrypted OAuth tokens")
-	}
-	if err := repo.Unlink(ctx, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SaveLink(ctx, a.ID, tokens, false); err != commerce.ErrMissing {
-		t.Fatalf("OAuth sign-in recreated an unlinked account: %v", err)
-	}
 }

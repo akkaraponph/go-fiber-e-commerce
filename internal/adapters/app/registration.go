@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/accounts"
 	graphqladapter "github.com/refactorroom/go-fiber-e-commerce/internal/adapters/graphql"
 	graphqlclients "github.com/refactorroom/go-fiber-e-commerce/internal/adapters/graphql/clients"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/adapters/http/route"
@@ -12,7 +13,6 @@ import (
 	commerceservice "github.com/refactorroom/go-fiber-e-commerce/internal/application/services/commerce"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/marketing"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/engagement/reviews"
-	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/identity/accounts"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/catalog"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/catalog/adapter/listing"
 	"github.com/refactorroom/go-fiber-e-commerce/internal/modules/storefront/order"
